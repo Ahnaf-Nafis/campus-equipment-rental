@@ -1,4 +1,3 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
@@ -6,7 +5,6 @@ import "forge-std/Test.sol";
 import "../src/CampusEquipmentRental.sol";
 
 contract CampusEquipmentRentalTest is Test {
-
     CampusEquipmentRental rental;
 
     address coordinator;
@@ -39,11 +37,7 @@ contract CampusEquipmentRentalTest is Test {
 
     function _createListing() internal {
         vm.prank(owner);
-        rental.createListing(
-            rentalFee,
-            deposit,
-            "equipmentDetailsCID"
-        );
+        rental.createListing(rentalFee, deposit, "equipmentDetailsCID");
     }
 
     // ---------------------------------------------------------
@@ -54,11 +48,7 @@ contract CampusEquipmentRentalTest is Test {
         _createListing();
 
         vm.prank(borrower);
-        rental.bookListing{value: rentalFee + deposit}(
-            1,
-            block.timestamp + 1 days,
-            block.timestamp + 2 days
-        );
+        rental.bookListing{value: rentalFee + deposit}(1, block.timestamp + 1 days, block.timestamp + 2 days);
     }
 
     // ---------------------------------------------------------
@@ -66,8 +56,7 @@ contract CampusEquipmentRentalTest is Test {
     // ---------------------------------------------------------
 
     function testUserRegistration() public {
-        CampusEquipmentRental.UserProfile memory profile =
-            rental.getUserProfile(owner);
+        CampusEquipmentRental.UserProfile memory profile = rental.getUserProfile(owner);
 
         assertTrue(profile.isRegistered);
         assertEq(profile.name, "Equipment Owner");
@@ -81,18 +70,14 @@ contract CampusEquipmentRentalTest is Test {
     function testCreateListing() public {
         _createListing();
 
-        CampusEquipmentRental.Listing memory listing =
-            rental.getListing(1);
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
         assertEq(listing.listingId, 1);
         assertEq(listing.owner, owner);
         assertEq(listing.rentalFee, rentalFee);
         assertEq(listing.deposit, deposit);
 
-        assertEq(
-            uint256(listing.status),
-            uint256(CampusEquipmentRental.ListingStatus.Available)
-        );
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Available));
 
         assertEq(rental.getListingCount(), 1);
     }
@@ -104,26 +89,18 @@ contract CampusEquipmentRentalTest is Test {
     function testBookListing() public {
         _createBooking();
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
         assertEq(booking.bookingId, 1);
         assertEq(booking.listingId, 1);
         assertEq(booking.owner, owner);
         assertEq(booking.borrower, borrower);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.Booked)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Booked));
 
-        CampusEquipmentRental.Listing memory listing =
-            rental.getListing(1);
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
-        assertEq(
-            uint256(listing.status),
-            uint256(CampusEquipmentRental.ListingStatus.Unavailable)
-        );
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Unavailable));
 
         assertEq(address(rental).balance, rentalFee + deposit);
     }
@@ -138,13 +115,9 @@ contract CampusEquipmentRentalTest is Test {
         vm.prank(borrower);
         rental.confirmPickup(1);
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.InUse)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.InUse));
     }
 
     // ---------------------------------------------------------
@@ -157,26 +130,15 @@ contract CampusEquipmentRentalTest is Test {
         vm.prank(borrower);
         rental.cancelBooking(1);
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.Cancelled)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Cancelled));
 
-        CampusEquipmentRental.Listing memory listing =
-            rental.getListing(1);
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
-        assertEq(
-            uint256(listing.status),
-            uint256(CampusEquipmentRental.ListingStatus.Available)
-        );
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Available));
 
-        assertEq(
-            rental.getWithdrawableBalance(borrower),
-            rentalFee + deposit
-        );
+        assertEq(rental.getWithdrawableBalance(borrower), rentalFee + deposit);
     }
 
     // ---------------------------------------------------------
@@ -191,26 +153,15 @@ contract CampusEquipmentRentalTest is Test {
         vm.prank(owner);
         rental.expireBooking(1);
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.Expired)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Expired));
 
-        assertEq(
-            rental.getWithdrawableBalance(borrower),
-            rentalFee + deposit
-        );
+        assertEq(rental.getWithdrawableBalance(borrower), rentalFee + deposit);
 
-        CampusEquipmentRental.Listing memory listing =
-            rental.getListing(1);
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
-        assertEq(
-            uint256(listing.status),
-            uint256(CampusEquipmentRental.ListingStatus.Available)
-        );
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Available));
     }
 
     // ---------------------------------------------------------
@@ -229,39 +180,22 @@ contract CampusEquipmentRentalTest is Test {
         vm.prank(owner);
         rental.approveReturn(1);
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.Resolved)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Resolved));
 
         // 2% of 1 ETH = 0.02 ETH.
-        assertEq(
-            rental.getWithdrawableBalance(coordinator),
-            0.02 ether
-        );
+        assertEq(rental.getWithdrawableBalance(coordinator), 0.02 ether);
 
         // Owner receives 0.98 ETH.
-        assertEq(
-            rental.getWithdrawableBalance(owner),
-            0.98 ether
-        );
+        assertEq(rental.getWithdrawableBalance(owner), 0.98 ether);
 
         // Borrower receives the 2 ETH deposit.
-        assertEq(
-            rental.getWithdrawableBalance(borrower),
-            2 ether
-        );
+        assertEq(rental.getWithdrawableBalance(borrower), 2 ether);
 
-        CampusEquipmentRental.Listing memory listing =
-            rental.getListing(1);
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
-        assertEq(
-            uint256(listing.status),
-            uint256(CampusEquipmentRental.ListingStatus.Available)
-        );
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Available));
     }
 
     // ---------------------------------------------------------
@@ -283,92 +217,60 @@ contract CampusEquipmentRentalTest is Test {
         // Coordinator awards 1 ETH of the deposit to owner.
         rental.resolveDispute(1, 1 ether);
 
-        CampusEquipmentRental.Booking memory booking =
-            rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-        assertEq(
-            uint256(booking.status),
-            uint256(CampusEquipmentRental.BookingStatus.Resolved)
-        );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Resolved));
 
         assertEq(booking.ownerDepositAward, 1 ether);
 
-        assertEq(
-            rental.getWithdrawableBalance(coordinator),
-            0.02 ether
-        );
+        assertEq(rental.getWithdrawableBalance(coordinator), 0.02 ether);
 
         // 0.98 ETH rental payment + 1 ETH deposit award.
-        assertEq(
-            rental.getWithdrawableBalance(owner),
-            1.98 ether
-        );
+        assertEq(rental.getWithdrawableBalance(owner), 1.98 ether);
 
         // Remaining 1 ETH deposit goes to borrower.
-        assertEq(
-            rental.getWithdrawableBalance(borrower),
-            1 ether
-        );
+        assertEq(rental.getWithdrawableBalance(borrower), 1 ether);
     }
 
     // ---------------------------------------------------------
     // TEST 9: DISPUTE WHEN EQUIPMENT WAS NOT RETURNED
     // ---------------------------------------------------------
 
-    
-function testResolveDisputeWithoutReturn() public {
-    _createBooking();
+    function testResolveDisputeWithoutReturn() public {
+        _createBooking();
 
-    // Borrower must confirm pickup first.
-    vm.prank(borrower);
-    rental.confirmPickup(1);
+        // Borrower must confirm pickup first.
+        vm.prank(borrower);
+        rental.confirmPickup(1);
 
-    // Move time beyond the return deadline.
-    vm.warp(block.timestamp + 2 days + 1);
+        // Move time beyond the return deadline.
+        vm.warp(block.timestamp + 2 days + 1);
 
-    // Owner opens a dispute because equipment was not returned.
-    vm.prank(owner);
-    rental.openDispute(1, "lateReturnEvidenceCID");
+        // Owner opens a dispute because equipment was not returned.
+        vm.prank(owner);
+        rental.openDispute(1, "lateReturnEvidenceCID");
 
-    // Without a reported return, full deposit goes to owner.
-    rental.resolveDispute(1, 2 ether);
+        // Without a reported return, full deposit goes to owner.
+        rental.resolveDispute(1, 2 ether);
 
-    CampusEquipmentRental.Booking memory booking =
-        rental.getBooking(1);
+        CampusEquipmentRental.Booking memory booking = rental.getBooking(1);
 
-    assertEq(
-        uint256(booking.status),
-        uint256(CampusEquipmentRental.BookingStatus.Resolved)
-    );
+        assertEq(uint256(booking.status), uint256(CampusEquipmentRental.BookingStatus.Resolved));
 
-    assertEq(booking.ownerDepositAward, 2 ether);
+        assertEq(booking.ownerDepositAward, 2 ether);
 
-    assertEq(
-        rental.getWithdrawableBalance(coordinator),
-        0.02 ether
-    );
+        assertEq(rental.getWithdrawableBalance(coordinator), 0.02 ether);
 
-    // Owner receives 0.98 ETH rental + 2 ETH deposit.
-    assertEq(
-        rental.getWithdrawableBalance(owner),
-        2.98 ether
-    );
+        // Owner receives 0.98 ETH rental + 2 ETH deposit.
+        assertEq(rental.getWithdrawableBalance(owner), 2.98 ether);
 
-    assertEq(
-        rental.getWithdrawableBalance(borrower),
-        0
-    );
+        assertEq(rental.getWithdrawableBalance(borrower), 0);
 
-    // Listing remains unavailable because return was not reported.
-    CampusEquipmentRental.Listing memory listing =
-        rental.getListing(1);
+        // Listing remains unavailable because return was not reported.
+        CampusEquipmentRental.Listing memory listing = rental.getListing(1);
 
-    assertEq(
-        uint256(listing.status),
-        uint256(CampusEquipmentRental.ListingStatus.Unavailable)
-    );
-}
-
+        assertEq(uint256(listing.status), uint256(CampusEquipmentRental.ListingStatus.Unavailable));
+    }
 
     // ---------------------------------------------------------
     // TEST 10: WITHDRAW FUNDS
@@ -385,14 +287,8 @@ function testResolveDisputeWithoutReturn() public {
         vm.prank(borrower);
         rental.claimFunds();
 
-        assertEq(
-            borrower.balance,
-            balanceBefore + rentalFee + deposit
-        );
+        assertEq(borrower.balance, balanceBefore + rentalFee + deposit);
 
-        assertEq(
-            rental.getWithdrawableBalance(borrower),
-            0
-        );
+        assertEq(rental.getWithdrawableBalance(borrower), 0);
     }
 }
