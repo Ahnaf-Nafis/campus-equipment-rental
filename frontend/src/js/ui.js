@@ -1,0 +1,837 @@
+
+export function showHomePage() {
+    const app = document.querySelector('#app');
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="home-link">Home</a>
+                <a href="#" id="browse-link">Browse Equipment</a>
+                <a href="#">How It Works</a>
+            </nav>
+
+            <div class="nav-buttons">
+
+                <button class="create-listing-nav-btn" id="create-listing-button">
+                    + List Equipment
+                </button>
+
+
+                <button class="login-btn" id="login-button">Login</button>
+                <button class="register-btn" id="register-button">Register</button>
+            </div>
+        </header>
+
+        <main>
+            <section class="hero">
+                <h1>Rent Campus Equipment Easily</h1>
+
+                <p>
+                    Find, rent and share equipment with other students
+                    in your campus community.
+                </p>
+
+                <button class="browse-btn" id="browse-button">
+                    Browse Equipment
+                </button>
+            </section>
+
+            <section class="equipment-section" id="equipment">
+                <h2>Explore Equipment</h2>
+
+                <p>
+                    Find the equipment you need for your academic
+                    and personal projects.
+                </p>
+
+                <div class="equipment-grid">
+                    <div class="equipment-card">
+                        <h3>Electronics</h3>
+                        <p>Cameras, calculators and other electronics.</p>
+                    </div>
+
+                    <div class="equipment-card">
+                        <h3>Academic Tools</h3>
+                        <p>Books, lab equipment and study materials.</p>
+                    </div>
+
+                    <div class="equipment-card">
+                        <h3>Other Equipment</h3>
+                        <p>Discover other useful campus equipment.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    document.querySelector('#register-button').addEventListener('click', function () {
+        showRegisterPage();
+    });
+
+    document.querySelector('#login-button').addEventListener('click', function () {
+        showLoginPage();
+    });
+
+    document.querySelector('#browse-button').addEventListener('click', function () {
+        showBrowsePage();
+        
+    });
+
+    document.querySelector('#browse-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showBrowsePage();
+    });
+
+
+    document.querySelector('#create-listing-button').addEventListener('click', function () {
+    showCreateListingPage();
+    });
+}
+
+
+export function showRegisterPage() {
+    const app = document.querySelector('#app');
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="back-home">Home</a>
+            </nav>
+        </header>
+
+        <main class="auth-page">
+            <div class="auth-card">
+                <h1>Create Your Account</h1>
+
+                <p class="auth-subtitle">
+                    Join your campus community and start renting equipment.
+                </p>
+
+                <form id="register-form">
+
+                    <div class="form-group">
+                        <label for="name">Full Name</label>
+                        <input
+                            type="text"
+                            id="name"
+                            placeholder="Enter your full name"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input
+                            type="email"
+                            id="email"
+                            placeholder="Enter your email"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            placeholder="Create a password"
+                            minlength="8"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="confirm-password">Confirm Password</label>
+                        <input
+                            type="password"
+                            id="confirm-password"
+                            placeholder="Enter your password again"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="avatar">Profile Picture (Optional)</label>
+                        <input
+                            type="file"
+                            id="avatar"
+                            accept="image/*"
+                        >
+                    </div>
+
+                    <button type="submit" class="register-submit">
+                        Create Account
+                    </button>
+
+                </form>
+
+                <p class="auth-switch">
+                    Already have an account?
+                    <a href="#" id="login-link">Login</a>
+                </p>
+
+                <p class="auth-back">
+                    <a href="#" id="back-home-bottom">Back to Homepage</a>
+                </p>
+            </div>
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    document.querySelector('#back-home').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#back-home-bottom').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#login-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showLoginPage();
+    });
+
+    document.querySelector('#register-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const password = document.querySelector('#password').value;
+        const confirmPassword = document.querySelector('#confirm-password').value;
+
+        if (password !== confirmPassword) {
+            alert('Passwords do not match.');
+            return;
+        }
+
+        alert('Registration form completed! Account creation will be connected later.');
+    });
+}
+
+export function showLoginPage() {
+    const app = document.querySelector('#app');
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="back-home">Home</a>
+            </nav>
+        </header>
+
+        <main class="auth-page">
+            <div class="auth-card">
+
+                <h1>Welcome Back</h1>
+
+                <p class="auth-subtitle">
+                    Login to continue using CampusRent.
+                </p>
+
+                <form id="login-form">
+
+                    <div class="form-group">
+                        <label for="login-email">Email Address</label>
+
+                        <input
+                            type="email"
+                            id="login-email"
+                            placeholder="Enter your email"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="login-password">Password</label>
+
+                        <input
+                            type="password"
+                            id="login-password"
+                            placeholder="Enter your password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="register-submit">
+                        Login
+                    </button>
+
+                </form>
+
+                <p class="auth-switch">
+                    Don't have an account?
+                    <a href="#" id="register-link">Register</a>
+                </p>
+
+                <p class="auth-back">
+                    <a href="#" id="back-home-bottom">
+                        Back to Homepage
+                    </a>
+                </p>
+
+            </div>
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    document.querySelector('#back-home').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#back-home-bottom').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#register-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showRegisterPage();
+    });
+
+    document.querySelector('#login-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        alert('Login interface completed! Authentication will be connected later.');
+    });
+}
+
+export function showBrowsePage() {
+    const app = document.querySelector('#app');
+const equipment = [
+    {
+        name: 'Canon DSLR Camera',
+        category: 'Electronics',
+        fee: 0.05,
+        deposit: 0.30,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600'
+    },
+    {
+        name: 'Scientific Calculator',
+        category: 'Academic Tools',
+        fee: 0.01,
+        deposit: 0.05,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1574607383476-f517f260d30b?w=600'
+    },
+    {
+        name: 'Laptop',
+        category: 'Electronics',
+        fee: 0.08,
+        deposit: 0.50,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=600'
+    },
+    {
+        name: 'Study Books',
+        category: 'Academic Tools',
+        fee: 0.008,
+        deposit: 0.03,
+        status: 'Unavailable',
+        image: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=600'
+    },
+    {
+        name: 'Headphones',
+        category: 'Electronics',
+        fee: 0.015,
+        deposit: 0.07,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600'
+    },
+    {
+        name: 'Drawing Tablet',
+        category: 'Other Equipment',
+        fee: 0.03,
+        deposit: 0.15,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1561816544-21ecbffa09a3?w=600'
+    },
+    {
+        name: 'Bluetooth Speaker',
+        category: 'Electronics',
+        fee: 0.02,
+        deposit: 0.10,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?w=600'
+    },
+    {
+        name: 'Wireless Microphone',
+        category: 'Electronics',
+        fee: 0.025,
+        deposit: 0.12,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=600'
+    },
+    {
+        name: 'Projector',
+        category: 'Electronics',
+        fee: 0.07,
+        deposit: 0.40,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1535016120720-40c646be5580?w=600'
+    },
+    {
+        name: 'Portable Monitor',
+        category: 'Electronics',
+        fee: 0.035,
+        deposit: 0.20,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=600'
+    },
+    {
+        name: 'Mechanical Keyboard',
+        category: 'Electronics',
+        fee: 0.015,
+        deposit: 0.08,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=600'
+    },
+    {
+        name: 'Computer Mouse',
+        category: 'Electronics',
+        fee: 0.008,
+        deposit: 0.04,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1527814050087-3793815479db?w=600'
+    },
+    {
+        name: 'Tripod Stand',
+        category: 'Electronics',
+        fee: 0.012,
+        deposit: 0.06,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1616423640778-28d1b53229bd?w=600'
+    },
+    {
+        name: 'USB Microphone',
+        category: 'Electronics',
+        fee: 0.018,
+        deposit: 0.09,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=600'
+    },
+    {
+        name: 'Extension Board',
+        category: 'Electronics',
+        fee: 0.005,
+        deposit: 0.02,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1558008258-3256797b43f3?w=600'
+    },
+    {
+        name: 'External Hard Drive',
+        category: 'Electronics',
+        fee: 0.012,
+        deposit: 0.07,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?w=600'
+    },
+    {
+        name: 'Graphing Calculator',
+        category: 'Academic Tools',
+        fee: 0.015,
+        deposit: 0.07,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1509228468518-180dd4864904?w=600'
+    },
+    {
+        name: 'Digital Multimeter',
+        category: 'Academic Tools',
+        fee: 0.01,
+        deposit: 0.05,
+        status: 'Available',
+        image: 'https://images.unsplash.com/photo-1581092160562-40aa08e78837?w=600'
+    }
+];
+
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="home-link">Home</a>
+                <a href="#" id="browse-link">Browse Equipment</a>
+                <a href="#">How It Works</a>
+            </nav>
+
+            <div class="nav-buttons">
+                <button class="login-btn" id="login-button">Login</button>
+                <button class="register-btn" id="register-button">Register</button>
+            </div>
+        </header>
+
+        <main class="browse-page">
+
+            <section class="browse-heading">
+                <h1>Explore Equipment</h1>
+                <p>Find the equipment you need from your campus community.</p>
+            </section>
+
+            <section class="browse-controls">
+                <input
+                    type="text"
+                    id="search-equipment"
+                    placeholder="Search equipment..."
+                >
+
+                <select id="category-filter">
+                    <option value="All">All Categories</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Academic Tools">Academic Tools</option>
+                    <option value="Other Equipment">Other Equipment</option>
+                </select>
+            </section>
+
+            <section class="equipment-grid" id="browse-grid"></section>
+
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    function displayEquipment(items) {
+        const grid = document.querySelector('#browse-grid');
+
+        if (items.length === 0) {
+            grid.innerHTML = '<p>No equipment found.</p>';
+            return;
+        }
+
+        grid.innerHTML = items.map(function (item, index) {
+            return `
+                <div class="equipment-card browse-card">
+
+                    <img src="${item.image}" alt="${item.name}">
+
+                    <div class="equipment-card-content">
+
+                        <span class="category-label">
+                            ${item.category}
+                        </span>
+
+                        <h3>${item.name}</h3>
+
+                        <p>Rental Fee: ${item.fee} ETH / day</p>
+
+                        <p>Security Deposit: ${item.deposit} ETH</p>
+
+                        <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
+                            ${item.status}
+                        </span>
+
+                        <button class="view-equipment-btn" data-index="${index}">
+                            View Details
+                        </button>
+
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function filterEquipment() {
+        const search = document.querySelector('#search-equipment').value.toLowerCase();
+        const category = document.querySelector('#category-filter').value;
+
+        const filtered = equipment.filter(function (item) {
+            const matchesSearch = item.name.toLowerCase().includes(search);
+            const matchesCategory = category === 'All' || item.category === category;
+
+            return matchesSearch && matchesCategory;
+        });
+
+        displayEquipment(filtered);
+    }
+
+    document.querySelector('#search-equipment').addEventListener('input', filterEquipment);
+
+    document.querySelector('#category-filter').addEventListener('change', filterEquipment);
+
+    document.querySelector('#home-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#browse-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showBrowsePage();
+    });
+
+    document.querySelector('#login-button').addEventListener('click', function () {
+        showLoginPage();
+    });
+
+    document.querySelector('#register-button').addEventListener('click', function () {
+        showRegisterPage();
+    });
+
+    displayEquipment(equipment);
+    document.querySelectorAll('.view-equipment-btn').forEach(function (button) {
+    button.addEventListener('click', function () {
+        const index = Number(button.dataset.index);
+        showEquipmentDetails(equipment[index]);
+    });
+});
+}
+
+
+export function showEquipmentDetails(item) {
+    const app = document.querySelector('#app');
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="home-link">Home</a>
+                <a href="#" id="browse-link">Browse Equipment</a>
+            </nav>
+
+            <div class="nav-buttons">
+                <button class="login-btn" id="login-button">Login</button>
+                <button class="register-btn" id="register-button">Register</button>
+            </div>
+        </header>
+
+        <main class="details-page">
+
+            <button class="back-button" id="back-button">
+                ← Back to Equipment
+            </button>
+
+            <div class="details-container">
+
+                <div class="details-image">
+                    <img src="${item.image}" alt="${item.name}">
+                </div>
+
+                <div class="details-information">
+
+                    <span class="category-label">${item.category}</span>
+
+                    <h1>${item.name}</h1>
+
+                    <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
+                        ${item.status}
+                    </span>
+
+                    <div class="price-box">
+                        <div>
+                            <p>Rental Fee</p>
+                            <h2>${item.fee} ETH <span>/ day</span></h2>
+                        </div>
+
+                        <div>
+                            <p>Security Deposit</p>
+                            <h2>${item.deposit} ETH</h2>
+                        </div>
+                    </div>
+
+                    <h3>Equipment Description</h3>
+
+                    <p class="details-description">
+                        This ${item.name.toLowerCase()} is available
+                        for students to rent through the CampusRent
+                        equipment rental platform.
+                    </p>
+
+                    <div class="owner-box">
+                        <h3>Equipment Owner</h3>
+                        <p>Student Owner</p>
+                        <p>CampusRent Registered User</p>
+                    </div>
+
+                    <button class="book-equipment-btn" id="book-button"
+                        ${item.status !== 'Available' ? 'disabled' : ''}>
+                        ${item.status === 'Available' ? 'Book Equipment' : 'Currently Unavailable'}
+                    </button>
+
+                </div>
+
+            </div>
+
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    document.querySelector('#back-button').addEventListener('click', function () {
+        showBrowsePage();
+    });
+
+    document.querySelector('#browse-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showBrowsePage();
+    });
+
+    document.querySelector('#home-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#login-button').addEventListener('click', function () {
+        showLoginPage();
+    });
+
+    document.querySelector('#register-button').addEventListener('click', function () {
+        showRegisterPage();
+    });
+
+    const bookButton = document.querySelector('#book-button');
+
+    if (item.status === 'Available') {
+        bookButton.addEventListener('click', function () {
+            alert('Booking functionality will be connected to the smart contract later.');
+        });
+    }
+}
+
+export function showCreateListingPage() {
+    const app = document.querySelector('#app');
+
+    app.innerHTML = `
+        <header class="navbar">
+            <div class="logo">CampusRent</div>
+
+            <nav>
+                <a href="#" id="home-link">Home</a>
+                <a href="#" id="browse-link">Browse Equipment</a>
+            </nav>
+
+            <div class="nav-buttons">
+                <button class="login-btn" id="login-button">Login</button>
+                <button class="register-btn" id="register-button">Register</button>
+            </div>
+        </header>
+
+        <main class="create-listing-page">
+            <div class="listing-form-container">
+                <h1>List Your Equipment</h1>
+                <p class="form-subtitle">
+                    Share your equipment with other students and earn ETH.
+                </p>
+
+                <form id="create-listing-form">
+
+                    <label for="equipment-name">Equipment Name</label>
+                    <input type="text" id="equipment-name"
+                        placeholder="e.g. Canon DSLR Camera" required>
+
+                    <label for="equipment-category">Category</label>
+                    <select id="equipment-category" required>
+                        <option value="">Select a category</option>
+                        <option value="Electronics">Electronics</option>
+                        <option value="Academic Tools">Academic Tools</option>
+                        <option value="Other Equipment">Other Equipment</option>
+                    </select>
+
+                    <label for="equipment-description">Description</label>
+                    <textarea id="equipment-description"
+                        placeholder="Describe your equipment..." required></textarea>
+
+                    <label for="equipment-condition">Condition</label>
+                    <select id="equipment-condition" required>
+                        <option value="">Select condition</option>
+                        <option value="New">New</option>
+                        <option value="Good">Good</option>
+                        <option value="Fair">Fair</option>
+                    </select>
+
+                    <label for="rental-fee">Rental Fee (ETH per day)</label>
+                    <input type="number" id="rental-fee"
+                        placeholder="e.g. 0.05" min="0.000001"
+                        step="any" required>
+
+                    <label for="security-deposit">Security Deposit (ETH)</label>
+                    <input type="number" id="security-deposit"
+                        placeholder="e.g. 0.30" min="0.000001"
+                        step="any" required>
+
+                    <label for="equipment-image">Equipment Photo</label>
+                    <input type="file" id="equipment-image"
+                        accept="image/*" required>
+
+                    <button type="submit" class="create-listing-btn">
+                        Create Listing
+                    </button>
+
+                </form>
+            </div>
+        </main>
+
+        <footer>
+            <p>CampusRent | Campus Equipment Rental System</p>
+        </footer>
+    `;
+
+    document.querySelector('#home-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showHomePage();
+    });
+
+    document.querySelector('#browse-link').addEventListener('click', function (event) {
+        event.preventDefault();
+        showBrowsePage();
+    });
+
+    document.querySelector('#login-button').addEventListener('click', function () {
+        showLoginPage();
+    });
+
+    document.querySelector('#register-button').addEventListener('click', function () {
+        showRegisterPage();
+    });
+
+    document.querySelector('#create-listing-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const name = document.querySelector('#equipment-name').value.trim();
+        const category = document.querySelector('#equipment-category').value;
+        const description = document.querySelector('#equipment-description').value.trim();
+        const condition = document.querySelector('#equipment-condition').value;
+        const fee = document.querySelector('#rental-fee').value;
+        const deposit = document.querySelector('#security-deposit').value;
+        const image = document.querySelector('#equipment-image').files[0];
+
+        if (Number(fee) <= 0 || Number(deposit) <= 0) {
+            alert('Rental fee and security deposit must be greater than zero.');
+            return;
+        }
+
+        if (!image || !image.type.startsWith('image/')) {
+            alert('Please select a valid image.');
+            return;
+        }
+
+        alert(
+            'Listing form completed successfully!\\n\\n' +
+            'Equipment: ' + name + '\\n' +
+            'Category: ' + category + '\\n' +
+            'Rental Fee: ' + fee + ' ETH/day\\n' +
+            'Security Deposit: ' + deposit + ' ETH\\n\\n' +
+            'Actual listing submission will be connected later.'
+        );
+    });
+}
+
