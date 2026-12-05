@@ -95,6 +95,22 @@ contract CampusEquipmentRental {
         ListingStatus status
     );
 
+    event BookingCreated(
+        uint256 indexed bookingId,
+        uint256 indexed listingId,
+        address indexed owner,
+        address borrower,
+        uint256 rentalFee,
+        uint256 deposit,
+        uint256 pickupDeadline,
+        uint256 returnDeadline
+    );
+
+    event BookingStatusChanged(
+        uint256 indexed bookingId,
+        BookingStatus status
+    );
+
     // =============================================================
     // CONSTRUCTOR
     // =============================================================
@@ -197,17 +213,120 @@ contract CampusEquipmentRental {
     }
 
     // =============================================================
+    // BOOK EQUIPMENT
+    // =============================================================
+
+    function bookListing(
+        uint256 listingId,
+        uint256 pickupDeadline,
+        uint256 returnDeadline
+    ) external payable {
+        // Borrower must be registered
+        require(
+            users[msg.sender].isRegistered,
+            "User must be registered"
+        );
+
+        // Listing must exist
+        require(
+            listingId > 0 && listingId <= listingCount,
+            "Invalid listing ID"
+        );
+
+        Listing storage listing = listings[listingId];
+
+        // Listing must be available
+        require(
+            listing.status == ListingStatus.Available,
+            "Listing is not available"
+        );
+
+        // Owner cannot rent their own equipment
+        require(
+            listing.owner != msg.sender,
+            "Owner cannot book own listing"
+        );
+
+        // Pickup deadline must be in the future
+        require(
+            pickupDeadline > block.timestamp,
+            "Pickup deadline must be in the future"
+        );
+
+        // Return deadline must be after pickup deadline
+        require(
+            returnDeadline > pickupDeadline,
+            "Return deadline must be after pickup"
+        );
+
+        // Exact payment must be provided
+        uint256 totalPayment =
+            listing.rentalFee + listing.deposit;
+
+        require(
+            msg.value == totalPayment,
+            "Incorrect payment amount"
+        );
+
+        // Generate booking ID
+        bookingCount++;
+
+        uint256 newBookingId = bookingCount;
+
+        // Store booking information
+        bookings[newBookingId] = Booking({
+            bookingId: newBookingId,
+            listingId: listingId,
+            owner: listing.owner,
+            borrower: msg.sender,
+            rentalFee: listing.rentalFee,
+            deposit: listing.deposit,
+            pickupDeadline: pickupDeadline,
+            returnDeadline: returnDeadline,
+            status: BookingStatus.Booked,
+            returnReported: false,
+            ipfsReturnCID: "",
+            ipfsEvidenceCID: "",
+            ownerDepositAward: 0
+        });
+
+        // Mark listing as unavailable
+        listing.status = ListingStatus.Unavailable;
+        listing.activeBookingId = newBookingId;
+
+        // Emit booking event
+        emit BookingCreated(
+            newBookingId,
+            listingId,
+            listing.owner,
+            msg.sender,
+            listing.rentalFee,
+            listing.deposit,
+            pickupDeadline,
+            returnDeadline
+        );
+
+        emit ListingStatusChanged(
+            listingId,
+            ListingStatus.Unavailable
+        );
+
+        emit BookingStatusChanged(
+            newBookingId,
+            BookingStatus.Booked
+        );
+    }
+
+    // =============================================================
     // VIEW FUNCTIONS
     // =============================================================
 
-    // Get a user's profile
     function getUserProfile(
         address user
     ) external view returns (UserProfile memory) {
         return users[user];
     }
 
-    // Get a single equipment listing
     function getListing(
         uint256 listingId
     ) external view returns (Listing memory) {
@@ -219,7 +338,6 @@ contract CampusEquipmentRental {
         return listings[listingId];
     }
 
-    // Get a single booking
     function getBooking(
         uint256 bookingId
     ) external view returns (Booking memory) {
@@ -231,7 +349,6 @@ contract CampusEquipmentRental {
         return bookings[bookingId];
     }
 
-    // Get all equipment listings
     function getAllListings()
         external
         view
@@ -247,7 +364,6 @@ contract CampusEquipmentRental {
         return allListings;
     }
 
-    // Get all bookings
     function getAllBookings()
         external
         view
@@ -263,7 +379,6 @@ contract CampusEquipmentRental {
         return allBookings;
     }
 
-    // Get total listing count
     function getListingCount()
         external
         view
@@ -272,7 +387,6 @@ contract CampusEquipmentRental {
         return listingCount;
     }
 
-    // Get total booking count
     function getBookingCount()
         external
         view
@@ -281,7 +395,6 @@ contract CampusEquipmentRental {
         return bookingCount;
     }
 
-    // Get a user's withdrawable balance
     function getWithdrawableBalance(
         address user
     ) external view returns (uint256) {
