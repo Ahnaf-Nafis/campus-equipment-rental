@@ -67,10 +67,10 @@ contract CampusEquipmentRental {
     mapping(uint256 => Listing) private listings;
     mapping(uint256 => Booking) private bookings;
 
-    mapping(address => uint256) public withdrawableBalances;
+    mapping(address => uint256) private withdrawableBalances;
 
-    uint256 public listingCount;
-    uint256 public bookingCount;
+    uint256 private listingCount;
+    uint256 private bookingCount;
 
     // =============================================================
     // EVENTS
@@ -194,5 +194,97 @@ contract CampusEquipmentRental {
             deposit,
             ipfsDetailsCID
         );
+    }
+
+    // =============================================================
+    // VIEW FUNCTIONS
+    // =============================================================
+
+    // Get a user's profile
+    function getUserProfile(
+        address user
+    ) external view returns (UserProfile memory) {
+        return users[user];
+    }
+
+    // Get a single equipment listing
+    function getListing(
+        uint256 listingId
+    ) external view returns (Listing memory) {
+        require(
+            listingId > 0 && listingId <= listingCount,
+            "Invalid listing ID"
+        );
+
+        return listings[listingId];
+    }
+
+    // Get a single booking
+    function getBooking(
+        uint256 bookingId
+    ) external view returns (Booking memory) {
+        require(
+            bookingId > 0 && bookingId <= bookingCount,
+            "Invalid booking ID"
+        );
+
+        return bookings[bookingId];
+    }
+
+    // Get all equipment listings
+    function getAllListings()
+        external
+        view
+        returns (Listing[] memory)
+    {
+        Listing[] memory allListings =
+            new Listing[](listingCount);
+
+        for (uint256 i = 1; i <= listingCount; i++) {
+            allListings[i - 1] = listings[i];
+        }
+
+        return allListings;
+    }
+
+    // Get all bookings
+    function getAllBookings()
+        external
+        view
+        returns (Booking[] memory)
+    {
+        Booking[] memory allBookings =
+            new Booking[](bookingCount);
+
+        for (uint256 i = 1; i <= bookingCount; i++) {
+            allBookings[i - 1] = bookings[i];
+        }
+
+        return allBookings;
+    }
+
+    // Get total listing count
+    function getListingCount()
+        external
+        view
+        returns (uint256)
+    {
+        return listingCount;
+    }
+
+    // Get total booking count
+    function getBookingCount()
+        external
+        view
+        returns (uint256)
+    {
+        return bookingCount;
+    }
+
+    // Get a user's withdrawable balance
+    function getWithdrawableBalance(
+        address user
+    ) external view returns (uint256) {
+        return withdrawableBalances[user];
     }
 }
