@@ -1,12 +1,10 @@
-
- // SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
 contract CampusEquipmentRental {
-
-    // =========================================
-    // 1. ENUMS
-    // =========================================
+    // =============================================================
+    // ENUMS
+    // =============================================================
 
     enum ListingStatus {
         Available,
@@ -23,19 +21,15 @@ contract CampusEquipmentRental {
         Resolved
     }
 
-    // =========================================
-    // 2. USER PROFILE STRUCT
-    // =========================================
+    // =============================================================
+    // STRUCTS
+    // =============================================================
 
     struct UserProfile {
         string name;
         string ipfsAvatarCID;
         bool isRegistered;
     }
-
-    // =========================================
-    // 3. LISTING STRUCT
-    // =========================================
 
     struct Listing {
         uint256 listingId;
@@ -46,10 +40,6 @@ contract CampusEquipmentRental {
         ListingStatus status;
         uint256 activeBookingId;
     }
-
-    // =========================================
-    // 4. BOOKING STRUCT
-    // =========================================
 
     struct Booking {
         uint256 bookingId;
@@ -67,16 +57,14 @@ contract CampusEquipmentRental {
         uint256 ownerDepositAward;
     }
 
-    // =========================================
-    // 5. STATE VARIABLES
-    // =========================================
+    // =============================================================
+    // STATE VARIABLES
+    // =============================================================
 
     address public coordinator;
 
-    mapping(address => UserProfile) private users;
-
+    mapping(address => UserProfile) users;
     mapping(uint256 => Listing) private listings;
-
     mapping(uint256 => Booking) private bookings;
 
     mapping(address => uint256) public withdrawableBalances;
@@ -84,9 +72,9 @@ contract CampusEquipmentRental {
     uint256 public listingCount;
     uint256 public bookingCount;
 
-    // =========================================
-    // 6. EVENTS
-    // =========================================
+    // =============================================================
+    // EVENTS
+    // =============================================================
 
     event UserRegistered(
         address indexed user,
@@ -94,23 +82,35 @@ contract CampusEquipmentRental {
         string ipfsAvatarCID
     );
 
-    // =========================================
-    // 7. CONSTRUCTOR
-    // =========================================
+    event ListingCreated(
+        uint256 indexed listingId,
+        address indexed owner,
+        uint256 rentalFee,
+        uint256 deposit,
+        string ipfsDetailsCID
+    );
+
+    event ListingStatusChanged(
+        uint256 indexed listingId,
+        ListingStatus status
+    );
+
+    // =============================================================
+    // CONSTRUCTOR
+    // =============================================================
 
     constructor() {
         coordinator = msg.sender;
     }
 
-    // =========================================
-    // 8. USER REGISTRATION
-    // =========================================
+    // =============================================================
+    // USER REGISTRATION
+    // =============================================================
 
     function registerUser(
         string memory name,
         string memory ipfsAvatarCID
     ) external {
-
         require(
             msg.sender != coordinator,
             "Coordinator cannot register"
@@ -141,6 +141,58 @@ contract CampusEquipmentRental {
             msg.sender,
             name,
             ipfsAvatarCID
+        );
+    }
+
+    // =============================================================
+    // EQUIPMENT LISTING CREATION
+    // =============================================================
+
+    function createListing(
+        uint256 rentalFee,
+        uint256 deposit,
+        string memory ipfsDetailsCID
+    ) external {
+        require(
+            users[msg.sender].isRegistered,
+            "User must be registered"
+        );
+
+        require(
+            rentalFee > 0,
+            "Rental fee must be greater than zero"
+        );
+
+        require(
+            deposit > 0,
+            "Deposit must be greater than zero"
+        );
+
+        require(
+            bytes(ipfsDetailsCID).length > 0,
+            "Details CID cannot be empty"
+        );
+
+        listingCount++;
+
+        uint256 newListingId = listingCount;
+
+        listings[newListingId] = Listing({
+            listingId: newListingId,
+            owner: msg.sender,
+            rentalFee: rentalFee,
+            deposit: deposit,
+            ipfsDetailsCID: ipfsDetailsCID,
+            status: ListingStatus.Available,
+            activeBookingId: 0
+        });
+
+        emit ListingCreated(
+            newListingId,
+            msg.sender,
+            rentalFee,
+            deposit,
+            ipfsDetailsCID
         );
     }
 }
