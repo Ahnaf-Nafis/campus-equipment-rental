@@ -85,11 +85,62 @@ contract CampusEquipmentRental {
     uint256 public bookingCount;
 
     // =========================================
-    // 6. CONSTRUCTOR
+    // 6. EVENTS
+    // =========================================
+
+    event UserRegistered(
+        address indexed user,
+        string name,
+        string ipfsAvatarCID
+    );
+
+    // =========================================
+    // 7. CONSTRUCTOR
     // =========================================
 
     constructor() {
         coordinator = msg.sender;
     }
 
+    // =========================================
+    // 8. USER REGISTRATION
+    // =========================================
+
+    function registerUser(
+        string memory name,
+        string memory ipfsAvatarCID
+    ) external {
+
+        require(
+            msg.sender != coordinator,
+            "Coordinator cannot register"
+        );
+
+        require(
+            !users[msg.sender].isRegistered,
+            "User already registered"
+        );
+
+        require(
+            bytes(name).length > 0,
+            "Name cannot be empty"
+        );
+
+        require(
+            bytes(ipfsAvatarCID).length > 0,
+            "Avatar CID cannot be empty"
+        );
+
+        users[msg.sender] = UserProfile({
+            name: name,
+            ipfsAvatarCID: ipfsAvatarCID,
+            isRegistered: true
+        });
+
+        emit UserRegistered(
+            msg.sender,
+            name,
+            ipfsAvatarCID
+        );
+    }
 }
