@@ -18,6 +18,10 @@ export function showHomePage() {
                     + List Equipment
                 </button>
 
+                <button class="create-listing-nav-btn" id="dashboard-button">
+                    My Dashboard
+                </button>
+
 
                 <button class="login-btn" id="login-button">Login</button>
                 <button class="register-btn" id="register-button">Register</button>
@@ -91,6 +95,11 @@ export function showHomePage() {
 
     document.querySelector('#create-listing-button').addEventListener('click', function () {
     showCreateListingPage();
+    });
+
+
+    document.querySelector('#dashboard-button').addEventListener('click', function () {
+    showDashboardPage();
     });
 }
 
@@ -472,6 +481,7 @@ const equipment = [
             </nav>
 
             <div class="nav-buttons">
+                <button class="login-btn" id="browse-dashboard-button">My Dashboard</button>
                 <button class="login-btn" id="login-button">Login</button>
                 <button class="register-btn" id="register-button">Register</button>
             </div>
@@ -583,7 +593,9 @@ const equipment = [
     document.querySelector('#register-button').addEventListener('click', function () {
         showRegisterPage();
     });
-
+    document.querySelector('#browse-dashboard-button').addEventListener('click', function () {
+        showDashboardPage();
+    });
     displayEquipment(equipment);
     document.querySelectorAll('.view-equipment-btn').forEach(function (button) {
     button.addEventListener('click', function () {
@@ -835,3 +847,111 @@ export function showCreateListingPage() {
     });
 }
 
+
+export function showDashboardPage() {
+    document.querySelector('#app').innerHTML = `
+        <div class="dashboard-page">
+
+            <nav class="navbar">
+                <div class="logo">CampusRent</div>
+
+                <div class="nav-buttons">
+                    <button class="login-btn" id="dashboard-home">Home</button>
+                    <button class="register-btn" id="dashboard-browse">Browse Equipment</button>
+                </div>
+            </nav>
+
+            <div class="dashboard-container">
+
+                <div class="dashboard-heading">
+                    <h1>My Dashboard</h1>
+                    <p>Manage your equipment and rental activities.</p>
+                </div>
+
+                <div class="dashboard-stats">
+                    <div class="dashboard-stat-card">
+                        <h3>My Listings</h3>
+                        <p>3</p>
+                    </div>
+
+                    <div class="dashboard-stat-card">
+                        <h3>Active Rentals</h3>
+                        <p>2</p>
+                    </div>
+
+                    <div class="dashboard-stat-card">
+                        <h3>Completed Rentals</h3>
+                        <p>5</p>
+                    </div>
+
+                    <div class="dashboard-stat-card">
+                        <h3>Pending Actions</h3>
+                        <p>1</p>
+                    </div>
+                </div>
+
+                <div class="dashboard-section">
+                    <h2>My Listed Equipment</h2>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>Canon DSLR Camera</h3>
+                            <p>Rental Fee: 0.05 ETH / day</p>
+                            <span class="dashboard-available">Available</span>
+                        </div>
+                        <p>Deposit: 0.30 ETH</p>
+                    </div>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>Scientific Calculator</h3>
+                            <p>Rental Fee: 0.01 ETH / day</p>
+                            <span class="dashboard-available">Available</span>
+                        </div>
+                        <p>Deposit: 0.05 ETH</p>
+                    </div>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>Projector</h3>
+                            <p>Rental Fee: 0.07 ETH / day</p>
+                            <span class="dashboard-unavailable">Unavailable</span>
+                        </div>
+                        <p>Deposit: 0.40 ETH</p>
+                    </div>
+                </div>
+
+                <div class="dashboard-section">
+                    <h2>My Rentals</h2>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>Wireless Headphones</h3>
+                            <p>Owner: Campus Student</p>
+                            <span class="dashboard-booked">Booked</span>
+                        </div>
+                        <p>0.015 ETH / day</p>
+                    </div>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>Drawing Tablet</h3>
+                            <p>Owner: Campus Student</p>
+                            <span class="dashboard-inuse">In Use</span>
+                        </div>
+                        <p>0.03 ETH / day</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    `;
+
+    document.querySelector('#dashboard-home').addEventListener('click', function () {
+        showHomePage();
+    });
+
+    document.querySelector('#dashboard-browse').addEventListener('click', function () {
+        showBrowsePage();
+    });
+}
