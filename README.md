@@ -1,4 +1,5 @@
-# Campus Equipment Rental — Deployment & Integration Guide
+# CSE446 : PROJECT
+# Campus Equipment Rental Escrow (dApp) — Deployment & Integration Guide
 ## Member 1: MOUMITA (ID : 22301689) : Smart Contract Handover
 
 This document contains the deployment details Member 2 and Member 3 need from the smart-contract side.
