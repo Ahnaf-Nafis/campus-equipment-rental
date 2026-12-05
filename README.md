@@ -1,2 +1,2 @@
 # campus-equipment-rental
-CSE 427 project
+CSE 446 project
