@@ -1,4 +1,4 @@
-import { uploadFile, uploadJSON } from './ipfsHelper.js';
+import { uploadFile, uploadJSON, getIPFSImageUrl } from './ipfsHelper.js';
 
 export function showHomePage() {
     const app = document.querySelector('#app');
@@ -359,7 +359,8 @@ const equipment = [
         fee: 0.05,
         deposit: 0.30,
         status: 'Available',
-        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600'
+        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600',
+        metadataCID: 'QmQySoDxH5hxEsVXviUxPVMN3c7zL7svzW2eVmCJBKiiDZ'
     },
     {
         name: 'Scientific Calculator',
@@ -367,7 +368,8 @@ const equipment = [
         fee: 0.01,
         deposit: 0.05,
         status: 'Available',
-        image: 'https://images.unsplash.com/photo-1574607383476-f517f260d30b?w=600'
+        image: 'https://images.unsplash.com/photo-1574607383476-f517f260d30b?w=600',
+        metadataCID: 'QmRGfiunxrtfM8sjj1TesrsqeX6UGxrRzDzRvQWDoo9tZ2'
     },
     {
         name: 'Laptop',
@@ -548,45 +550,65 @@ const equipment = [
         </footer>
     `;
 
-    function displayEquipment(items) {
-        const grid = document.querySelector('#browse-grid');
 
-        if (items.length === 0) {
-            grid.innerHTML = '<p>No equipment found.</p>';
-            return;
+
+
+async function displayEquipment(items) {
+    const grid = document.querySelector('#browse-grid');
+
+    if (items.length === 0) {
+        grid.innerHTML = '<p>No equipment found.</p>';
+        return;
+    }
+
+    const equipmentCards = await Promise.all(items.map(async function (item) {
+        let imageUrl = item.image;
+
+        if (item.metadataCID) {
+            try {
+                imageUrl = await getIPFSImageUrl(item.metadataCID) || item.image;
+
+                console.log('Equipment:', item.name);
+                console.log('IPFS image URL:', imageUrl);
+            } catch (error) {
+                console.error('IPFS image loading error:', error);
+            }
         }
 
-        grid.innerHTML = items.map(function (item) {
-            return `
-                <div class="equipment-card browse-card">
+        return `
+            <div class="equipment-card browse-card">
 
-                    <img src="${item.image}" alt="${item.name}">
+                <img src="${imageUrl}" alt="${item.name}">
 
-                    <div class="equipment-card-content">
+                <div class="equipment-card-content">
 
-                        <span class="category-label">
-                            ${item.category}
-                        </span>
+                    <span class="category-label">
+                        ${item.category}
+                    </span>
 
-                        <h3>${item.name}</h3>
+                    <h3>${item.name}</h3>
 
-                        <p>Rental Fee: ${item.fee} ETH / day</p>
+                    <p>Rental Fee: ${item.fee} ETH / day</p>
 
-                        <p>Security Deposit: ${item.deposit} ETH</p>
+                    <p>Security Deposit: ${item.deposit} ETH</p>
 
-                        <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
-                            ${item.status}
-                        </span>
+                    <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
+                        ${item.status}
+                    </span>
 
-                        <button class="view-equipment-btn" data-index="${equipment.indexOf(item)}">
-                            View Details
-                        </button>
+                    <button class="view-equipment-btn" data-index="${equipment.indexOf(item)}">
+                        View Details
+                    </button>
 
-                    </div>
                 </div>
-            `;
-        }).join('');
-    }
+            </div>
+        `;
+    }));
+
+    grid.innerHTML = equipmentCards.join('');
+}
+
+
 
     function filterEquipment() {
         const search = document.querySelector('#search-equipment').value.toLowerCase();
@@ -669,7 +691,7 @@ export function showEquipmentDetails(item) {
             <div class="details-container">
 
                 <div class="details-image">
-                    <img src="${item.image}" alt="${item.name}">
+                    <img src="${item.imageUrl || item.image}" alt="${item.name}">
                 </div>
 
                 <div class="details-information">

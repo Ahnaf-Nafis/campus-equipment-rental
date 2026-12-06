@@ -70,3 +70,26 @@ export function getIPFSUrl(cid) {
 
     return `https://gateway.pinata.cloud/ipfs/${cid}`;
 }
+export async function getIPFSImageUrl(metadataCID) {
+    if (!metadataCID) {
+        return '';
+    }
+
+    const metadataUrl = getIPFSUrl(metadataCID);
+
+    const response = await fetch(metadataUrl);
+
+    if (!response.ok) {
+        throw new Error('Failed to load equipment metadata.');
+    }
+
+    const metadata = await response.json();
+
+    if (!metadata.image) {
+        return '';
+    }
+
+    const imageCID = metadata.image.replace('ipfs://', '');
+
+    return getIPFSUrl(imageCID);
+}
