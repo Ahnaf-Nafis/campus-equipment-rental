@@ -1003,6 +1003,18 @@ function showBookingDashboardPage() {
             pickupDeadline: 'Dec 5, 2026',
             returnDeadline: 'Dec 9, 2026',
             status: 'ReturnReported'
+        },
+        {
+            bookingId: 4,
+            listingId: 4,
+            equipment: 'Wireless Microphone',
+            owner: '0x5555...6666',
+            borrower: '0x7777...8888',
+            fee: '0.025 ETH',
+            deposit: '0.12 ETH',
+            pickupDeadline: 'Dec 6, 2026',
+            returnDeadline: 'Dec 11, 2026',
+            status: 'Disputed'
         }
     ];
 
@@ -1075,8 +1087,10 @@ function showBookingDashboardPage() {
                                 ` : ''}
 
                                 ${booking.status === 'Disputed' ? `
-                                    <button class="booking-action-btn">
-                                        View Evidence
+                                    <button
+                                        class="booking-action-btn dispute-evidence-btn"
+                                        data-booking-id="${booking.bookingId}">
+                                        Submit Evidence
                                     </button>
                                 ` : ''}
                             </div>
@@ -1094,6 +1108,14 @@ function showBookingDashboardPage() {
     button.addEventListener('click', function () {
         const bookingId = button.dataset.bookingId;
         showReturnReportingPage(bookingId);
+        });
+    });
+
+
+    document.querySelectorAll('.dispute-evidence-btn').forEach(function (button) {
+    button.addEventListener('click', function () {
+        const bookingId = button.dataset.bookingId;
+        showDisputeEvidencePage(bookingId);
         });
     });
 
@@ -1199,6 +1221,119 @@ function showReturnReportingPage(bookingId) {
             'Return report prepared successfully!\\n\\n' +
             'Booking ID: ' + bookingId + '\\n' +
             'File: ' + proof.name + '\\n\\n' +
+            'IPFS upload and smart contract submission will be connected later.'
+        );
+    });
+}
+
+function showDisputeEvidencePage(bookingId) {
+
+    document.querySelector('#app').innerHTML = `
+        <div class="booking-dashboard-page">
+
+            <nav class="navbar">
+                <div class="logo">CampusRent</div>
+
+                <div class="nav-buttons">
+                    <button class="login-btn" id="dispute-home-button">
+                        Home
+                    </button>
+
+                    <button class="login-btn" id="dispute-bookings-button">
+                        My Bookings
+                    </button>
+                </div>
+            </nav>
+
+            <div class="booking-dashboard-container">
+
+                <h1>Submit Dispute Evidence</h1>
+
+                <p class="booking-dashboard-subtitle">
+                    Upload evidence related to your equipment rental dispute.
+                </p>
+
+                <div class="return-report-card">
+
+                    <form id="dispute-evidence-form">
+
+                        <label for="dispute-booking-id">
+                            Booking ID
+                        </label>
+
+                        <input
+                            type="number"
+                            id="dispute-booking-id"
+                            value="${bookingId}"
+                            readonly
+                        >
+
+                        <label for="dispute-description">
+                            Description (Optional)
+                        </label>
+
+                        <textarea
+                            id="dispute-description"
+                            placeholder="Explain the dispute..."
+                        ></textarea>
+
+                        <label for="dispute-evidence">
+                            Evidence File
+                        </label>
+
+                        <input
+                            type="file"
+                            id="dispute-evidence"
+                            accept="image/*,.pdf"
+                            required
+                        >
+
+                        <p class="return-file-hint">
+                            Upload an image or PDF as supporting evidence.
+                        </p>
+
+                        <button type="submit" class="booking-action-btn">
+                            Submit Evidence
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </div>
+        </div>
+    `;
+
+    document.querySelector('#dispute-home-button').addEventListener('click', function () {
+        showHomePage();
+    });
+
+    document.querySelector('#dispute-bookings-button').addEventListener('click', function () {
+        showBookingDashboardPage();
+    });
+
+    document.querySelector('#dispute-evidence-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const bookingId = document.querySelector('#dispute-booking-id').value;
+        const description = document.querySelector('#dispute-description').value.trim();
+        const evidence = document.querySelector('#dispute-evidence').files[0];
+
+        if (!evidence) {
+            alert('Please select an evidence file.');
+            return;
+        }
+
+        if (!evidence.type.startsWith('image/') && evidence.type !== 'application/pdf') {
+            alert('Please select an image or PDF file.');
+            return;
+        }
+
+        alert(
+            'Dispute evidence prepared successfully!\\n\\n' +
+            'Booking ID: ' + bookingId + '\\n' +
+            'File: ' + evidence.name + '\\n' +
+            'Description: ' + (description || 'Not provided') + '\\n\\n' +
             'IPFS upload and smart contract submission will be connected later.'
         );
     });
