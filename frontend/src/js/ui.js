@@ -526,20 +526,36 @@ const equipment = [
                 <p>Find the equipment you need from your campus community.</p>
             </section>
 
-            <section class="browse-controls">
-                <input
-                    type="text"
-                    id="search-equipment"
-                    placeholder="Search equipment..."
-                >
 
-                <select id="category-filter">
-                    <option value="All">All Categories</option>
-                    <option value="Electronics">Electronics</option>
-                    <option value="Academic Tools">Academic Tools</option>
-                    <option value="Other Equipment">Other Equipment</option>
-                </select>
-            </section>
+        <section class="browse-controls">
+
+            <input
+                type="text"
+                id="search-equipment"
+                placeholder="Search equipment..."
+            >
+
+            <select id="category-filter">
+                <option value="All">All Categories</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Academic Tools">Academic Tools</option>
+                <option value="Other Equipment">Other Equipment</option>
+            </select>
+
+            <select id="availability-filter">
+                <option value="All">All Availability</option>
+                <option value="Available">Available Only</option>
+                <option value="Unavailable">Unavailable Only</option>
+            </select>
+
+            <select id="fee-sort">
+                <option value="Default">Default Sorting</option>
+                <option value="LowToHigh">Lowest Fee First</option>
+                <option value="HighToLow">Highest Fee First</option>
+            </select>
+
+        </section>
+
 
             <section class="equipment-grid" id="browse-grid"></section>
 
@@ -574,6 +590,9 @@ async function displayEquipment(items) {
                 console.error('IPFS image loading error:', error);
             }
         }
+        
+        
+        item.imageUrl = imageUrl;
 
         return `
             <div class="equipment-card browse-card">
@@ -613,20 +632,34 @@ async function displayEquipment(items) {
     function filterEquipment() {
         const search = document.querySelector('#search-equipment').value.toLowerCase();
         const category = document.querySelector('#category-filter').value;
+        const availability = document.querySelector('#availability-filter').value;
+        const sort = document.querySelector('#fee-sort').value;
 
-        const filtered = equipment.filter(function (item) {
+        let filtered = equipment.filter(function (item) {
             const matchesSearch = item.name.toLowerCase().includes(search);
             const matchesCategory = category === 'All' || item.category === category;
+            const matchesAvailability = availability === 'All' || item.status === availability;
 
-            return matchesSearch && matchesCategory;
+            return matchesSearch && matchesCategory && matchesAvailability;
         });
+
+        if (sort === 'LowToHigh') {
+            filtered.sort(function (a, b) {
+                return a.fee - b.fee;
+            });
+        } else if (sort === 'HighToLow') {
+            filtered.sort(function (a, b) {
+                return b.fee - a.fee;
+            });
+        }
 
         displayEquipment(filtered);
     }
-
     document.querySelector('#search-equipment').addEventListener('input', filterEquipment);
 
     document.querySelector('#category-filter').addEventListener('change', filterEquipment);
+    document.querySelector('#availability-filter').addEventListener('change', filterEquipment);
+    document.querySelector('#fee-sort').addEventListener('change', filterEquipment);
 
     document.querySelector('#home-link').addEventListener('click', function (event) {
         event.preventDefault();
