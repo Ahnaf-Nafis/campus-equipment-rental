@@ -1,3 +1,4 @@
+import { uploadFile, uploadJSON } from './ipfsHelper.js';
 
 export function showHomePage() {
     const app = document.querySelector('#app');
@@ -176,7 +177,7 @@ export function showRegisterPage() {
                         <input
                             type="file"
                             id="avatar"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp"
                         >
                     </div>
 
@@ -217,18 +218,43 @@ export function showRegisterPage() {
         showLoginPage();
     });
 
-    document.querySelector('#register-form').addEventListener('submit', function (event) {
+    document.querySelector('#register-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
+        const name = document.querySelector('#name').value.trim();
         const password = document.querySelector('#password').value;
         const confirmPassword = document.querySelector('#confirm-password').value;
+        const avatar = document.querySelector('#avatar').files[0];
 
         if (password !== confirmPassword) {
             alert('Passwords do not match.');
             return;
         }
 
-        alert('Registration form completed! Account creation will be connected later.');
+        try {
+            let ipfsAvatarCID = '';
+
+            if (avatar) {
+                ipfsAvatarCID = await uploadFile(avatar);
+            }
+
+            const registrationData = {
+                name: name,
+                ipfsAvatarCID: ipfsAvatarCID
+            };
+
+            console.log('Registration data:', registrationData);
+
+            alert(
+                'Registration information prepared successfully!\\n\\n' +
+                'Profile Picture CID: ' + (ipfsAvatarCID || 'Not provided') +
+                '\\n\\nSmart contract registration will be connected later.'
+            );
+
+        } catch (error) {
+            console.error('Registration error:', error);
+            alert(error.message);
+        }
     });
 }
 
@@ -825,37 +851,68 @@ export function showCreateListingPage() {
         showRegisterPage();
     });
 
-    document.querySelector('#create-listing-form').addEventListener('submit', function (event) {
-        event.preventDefault();
+  
+document.querySelector('#create-listing-form').addEventListener('submit', async function (event) {
+    event.preventDefault();
 
-        const name = document.querySelector('#equipment-name').value.trim();
-        const category = document.querySelector('#equipment-category').value;
-        const description = document.querySelector('#equipment-description').value.trim();
-        const condition = document.querySelector('#equipment-condition').value;
-        const fee = document.querySelector('#rental-fee').value;
-        const deposit = document.querySelector('#security-deposit').value;
-        const image = document.querySelector('#equipment-image').files[0];
+    const name = document.querySelector('#equipment-name').value.trim();
+    const category = document.querySelector('#equipment-category').value;
+    const description = document.querySelector('#equipment-description').value.trim();
+    const condition = document.querySelector('#equipment-condition').value;
+    const fee = document.querySelector('#rental-fee').value;
+    const deposit = document.querySelector('#security-deposit').value;
+    const image = document.querySelector('#equipment-image').files[0];
 
-        if (Number(fee) <= 0 || Number(deposit) <= 0) {
-            alert('Rental fee and security deposit must be greater than zero.');
-            return;
-        }
+    if (!Number.isFinite(Number(fee)) || Number(fee) <= 0 ||
+        !Number.isFinite(Number(deposit)) || Number(deposit) <= 0) {
+        alert('Rental fee and security deposit must be greater than zero.');
+        return;
+    }
 
-        if (!image || !image.type.startsWith('image/')) {
-            alert('Please select a valid image.');
-            return;
-        }
+    if (!image || !image.type.startsWith('image/')) {
+        alert('Please select a valid image.');
+        return;
+    }
+
+    try {
+        const photoCID = await uploadFile(image);
+
+        const metadata = {
+            name: name,
+            description: description,
+            image: `ipfs://${photoCID}`,
+            category: category,
+            condition: condition
+        };
+
+        const ipfsDetailsCID = await uploadJSON(metadata);
+
+        const listingData = {
+            rentalFeeEth: fee,
+            depositEth: deposit,
+            ipfsDetailsCID: ipfsDetailsCID
+        };
+
+        console.log('Listing data prepared for Member 3:', listingData);
 
         alert(
-            'Listing form completed successfully!\\n\\n' +
-            'Equipment: ' + name + '\\n' +
-            'Category: ' + category + '\\n' +
-            'Rental Fee: ' + fee + ' ETH/day\\n' +
-            'Security Deposit: ' + deposit + ' ETH\\n\\n' +
-            'Actual listing submission will be connected later.'
+            'Equipment photo and metadata uploaded successfully!\n\n' +
+            'Photo CID: ' + photoCID + '\n' +
+            'Metadata CID: ' + ipfsDetailsCID + '\n\n' +
+            'Listing information is ready for smart contract integration.'
         );
-    });
+
+    } catch (error) {
+        console.error('Equipment listing upload error:', error);
+        alert(error.message);
+    }
+});
+
 }
+
+
+
+
 
 
 export function showDashboardPage() {
@@ -963,6 +1020,19 @@ export function showDashboardPage() {
             </div>
         </div>
     `;
+    document.querySelector('#dashboard-home').addEventListener('click', function () {
+            showHomePage();
+        });
+
+        document.querySelector('#dashboard-browse').addEventListener('click', function () {
+            showBrowsePage();
+        });
+
+        document.querySelector('#my-bookings-button').addEventListener('click', function () {
+            showBookingDashboardPage();
+        });
+
+    }
 
 
 function showBookingDashboardPage() {
@@ -1206,7 +1276,8 @@ function showReturnReportingPage(bookingId) {
         showBookingDashboardPage();
     });
 
-    document.querySelector('#return-report-form').addEventListener('submit', function (event) {
+
+    document.querySelector('#return-report-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
         const bookingId = document.querySelector('#return-booking-id').value;
@@ -1217,13 +1288,29 @@ function showReturnReportingPage(bookingId) {
             return;
         }
 
-        alert(
-            'Return report prepared successfully!\\n\\n' +
-            'Booking ID: ' + bookingId + '\\n' +
-            'File: ' + proof.name + '\\n\\n' +
-            'IPFS upload and smart contract submission will be connected later.'
-        );
+        try {
+            const ipfsReturnCID = await uploadFile(proof);
+
+            const returnData = {
+                bookingId: bookingId,
+                ipfsReturnCID: ipfsReturnCID
+            };
+
+            console.log('Return report data prepared for Member 3:', returnData);
+
+            alert(
+                'Return proof uploaded successfully!\n\n' +
+                'Booking ID: ' + bookingId + '\n' +
+                'File CID: ' + ipfsReturnCID + '\n\n' +
+                'Ready for smart contract integration.'
+            );
+
+        } catch (error) {
+            console.error('Return proof upload error:', error);
+            alert(error.message);
+        }
     });
+
 }
 
 function showDisputeEvidencePage(bookingId) {
@@ -1312,7 +1399,8 @@ function showDisputeEvidencePage(bookingId) {
         showBookingDashboardPage();
     });
 
-    document.querySelector('#dispute-evidence-form').addEventListener('submit', function (event) {
+
+    document.querySelector('#dispute-evidence-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
         const bookingId = document.querySelector('#dispute-booking-id').value;
@@ -1329,26 +1417,28 @@ function showDisputeEvidencePage(bookingId) {
             return;
         }
 
-        alert(
-            'Dispute evidence prepared successfully!\\n\\n' +
-            'Booking ID: ' + bookingId + '\\n' +
-            'File: ' + evidence.name + '\\n' +
-            'Description: ' + (description || 'Not provided') + '\\n\\n' +
-            'IPFS upload and smart contract submission will be connected later.'
-        );
-    });
-}
+        try {
+            const ipfsEvidenceCID = await uploadFile(evidence);
 
-    document.querySelector('#dashboard-home').addEventListener('click', function () {
-        showHomePage();
+            const evidenceData = {
+                bookingId: bookingId,
+                ipfsEvidenceCID: ipfsEvidenceCID,
+                description: description
+            };
+
+            console.log('Dispute evidence data prepared for Member 3:', evidenceData);
+
+            alert(
+                'Dispute evidence uploaded successfully!\n\n' +
+                'Booking ID: ' + bookingId + '\n' +
+                'File CID: ' + ipfsEvidenceCID + '\n\n' +
+                'Ready for smart contract integration.'
+            );
+
+        } catch (error) {
+            console.error('Dispute evidence upload error:', error);
+            alert(error.message);
+        }
     });
 
-    document.querySelector('#dashboard-browse').addEventListener('click', function () {
-        showBrowsePage();
-    });
-
-
-    document.querySelector('#my-bookings-button').addEventListener('click', function () {
-    showBookingDashboardPage();
-    });
 }
