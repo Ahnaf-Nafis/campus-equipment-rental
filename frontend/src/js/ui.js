@@ -23,6 +23,8 @@ export function showHomePage() {
                 </button>
 
 
+
+
                 <button class="login-btn" id="login-button">Login</button>
                 <button class="register-btn" id="register-button">Register</button>
             </div>
@@ -101,6 +103,8 @@ export function showHomePage() {
     document.querySelector('#dashboard-button').addEventListener('click', function () {
     showDashboardPage();
     });
+
+
 }
 
 
@@ -526,7 +530,7 @@ const equipment = [
             return;
         }
 
-        grid.innerHTML = items.map(function (item, index) {
+        grid.innerHTML = items.map(function (item) {
             return `
                 <div class="equipment-card browse-card">
 
@@ -548,7 +552,7 @@ const equipment = [
                             ${item.status}
                         </span>
 
-                        <button class="view-equipment-btn" data-index="${index}">
+                        <button class="view-equipment-btn" data-index="${equipment.indexOf(item)}">
                             View Details
                         </button>
 
@@ -597,12 +601,18 @@ const equipment = [
         showDashboardPage();
     });
     displayEquipment(equipment);
-    document.querySelectorAll('.view-equipment-btn').forEach(function (button) {
-    button.addEventListener('click', function () {
+    document.querySelector('#browse-grid').addEventListener('click', function (event) {
+
+        const button = event.target.closest('.view-equipment-btn');
+
+        if (!button) {
+            return;
+        }
+
         const index = Number(button.dataset.index);
+
         showEquipmentDetails(equipment[index]);
     });
-});
 }
 
 
@@ -857,7 +867,14 @@ export function showDashboardPage() {
 
                 <div class="nav-buttons">
                     <button class="login-btn" id="dashboard-home">Home</button>
-                    <button class="register-btn" id="dashboard-browse">Browse Equipment</button>
+
+                    <button class="register-btn" id="dashboard-browse">
+                        Browse Equipment
+                    </button>
+
+                    <button class="login-btn" id="my-bookings-button">
+                        My Bookings
+                    </button>
                 </div>
             </nav>
 
@@ -947,11 +964,256 @@ export function showDashboardPage() {
         </div>
     `;
 
+
+function showBookingDashboardPage() {
+
+    const bookings = [
+        {
+            bookingId: 1,
+            listingId: 1,
+            equipment: 'Canon DSLR Camera',
+            owner: '0x1234...5678',
+            borrower: '0x9876...4321',
+            fee: '0.02 ETH',
+            deposit: '0.08 ETH',
+            pickupDeadline: 'Dec 10, 2026',
+            returnDeadline: 'Dec 15, 2026',
+            status: 'Booked'
+        },
+        {
+            bookingId: 2,
+            listingId: 3,
+            equipment: 'Projector',
+            owner: '0x4567...1234',
+            borrower: '0x8765...4321',
+            fee: '0.01 ETH',
+            deposit: '0.05 ETH',
+            pickupDeadline: 'Dec 8, 2026',
+            returnDeadline: 'Dec 12, 2026',
+            status: 'InUse'
+        },
+        {
+            bookingId: 3,
+            listingId: 2,
+            equipment: 'Scientific Calculator',
+            owner: '0x1111...2222',
+            borrower: '0x3333...4444',
+            fee: '0.005 ETH',
+            deposit: '0.02 ETH',
+            pickupDeadline: 'Dec 5, 2026',
+            returnDeadline: 'Dec 9, 2026',
+            status: 'ReturnReported'
+        }
+    ];
+
+    document.querySelector('#app').innerHTML = `
+        <div class="booking-dashboard-page">
+
+            <nav class="navbar">
+                <div class="logo">CampusRent</div>
+
+                <div class="nav-buttons">
+                    <button class="login-btn" id="booking-home-button">
+                        Home
+                    </button>
+
+                    <button class="login-btn" id="booking-dashboard-button">
+                        My Dashboard
+                    </button>
+                </div>
+            </nav>
+
+            <div class="booking-dashboard-container">
+
+                <h1>Booking Dashboard</h1>
+
+                <p class="booking-dashboard-subtitle">
+                    View and manage your equipment rental bookings.
+                </p>
+
+                <div class="booking-list">
+
+                    ${bookings.map(booking => `
+                        <div class="booking-card">
+
+                            <div class="booking-card-header">
+                                <h2>${booking.equipment}</h2>
+                                <span class="booking-status">
+                                    ${booking.status}
+                                </span>
+                            </div>
+
+                            <p><strong>Booking ID:</strong> ${booking.bookingId}</p>
+                            <p><strong>Listing ID:</strong> ${booking.listingId}</p>
+                            <p><strong>Owner:</strong> ${booking.owner}</p>
+                            <p><strong>Borrower:</strong> ${booking.borrower}</p>
+                            <p><strong>Rental Fee:</strong> ${booking.fee}</p>
+                            <p><strong>Deposit:</strong> ${booking.deposit}</p>
+                            <p><strong>Pickup Deadline:</strong> ${booking.pickupDeadline}</p>
+                            <p><strong>Return Deadline:</strong> ${booking.returnDeadline}</p>
+
+                            <div class="booking-actions">
+                                ${booking.status === 'Booked' ? `
+                                    <button class="booking-action-btn">
+                                        Confirm Pickup
+                                    </button>
+                                    <button class="booking-action-btn cancel">
+                                        Cancel Booking
+                                    </button>
+                                ` : ''}
+                                ${booking.status === 'InUse' ? `
+                                    <button class="booking-action-btn report-return-btn"
+                                        data-booking-id="${booking.bookingId}">
+                                        Report Return
+                                    </button>
+                                ` : ''}
+
+                                ${booking.status === 'ReturnReported' ? `
+                                    <button class="booking-action-btn">
+                                        View Return Proof
+                                    </button>
+                                ` : ''}
+
+                                ${booking.status === 'Disputed' ? `
+                                    <button class="booking-action-btn">
+                                        View Evidence
+                                    </button>
+                                ` : ''}
+                            </div>
+
+                        </div>
+                    `).join('')}
+
+                </div>
+            </div>
+        </div>
+    `;
+
+
+    document.querySelectorAll('.report-return-btn').forEach(function (button) {
+    button.addEventListener('click', function () {
+        const bookingId = button.dataset.bookingId;
+        showReturnReportingPage(bookingId);
+        });
+    });
+
+    document.querySelector('#booking-home-button').addEventListener('click', function () {
+        showHomePage();
+    });
+
+    document.querySelector('#booking-dashboard-button').addEventListener('click', function () {
+        showDashboardPage();
+    });
+}
+
+    
+function showReturnReportingPage(bookingId) {
+
+    document.querySelector('#app').innerHTML = `
+        <div class="booking-dashboard-page">
+
+            <nav class="navbar">
+                <div class="logo">CampusRent</div>
+
+                <div class="nav-buttons">
+                    <button class="login-btn" id="return-home-button">
+                        Home
+                    </button>
+
+                    <button class="login-btn" id="return-bookings-button">
+                        My Bookings
+                    </button>
+                </div>
+            </nav>
+
+            <div class="booking-dashboard-container">
+
+                <h1>Report Equipment Return</h1>
+
+                <p class="booking-dashboard-subtitle">
+                    Upload proof that you have returned the equipment.
+                </p>
+
+                <div class="return-report-card">
+
+                    <form id="return-report-form">
+
+                        <label for="return-booking-id">
+                            Booking ID
+                        </label>
+
+                        <input
+                            type="number"
+                            id="return-booking-id"
+                            value="${bookingId}"
+                            readonly
+                        >
+
+                        <label for="return-proof">
+                            Return Proof
+                        </label>
+
+                        <input
+                            type="file"
+                            id="return-proof"
+                            accept="image/*,.pdf"
+                            required
+                        >
+
+                        <p class="return-file-hint">
+                            Upload a photo or PDF as return evidence.
+                        </p>
+
+                        <button type="submit" class="booking-action-btn">
+                            Submit Return Report
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </div>
+        </div>
+    `;
+
+    document.querySelector('#return-home-button').addEventListener('click', function () {
+        showHomePage();
+    });
+
+    document.querySelector('#return-bookings-button').addEventListener('click', function () {
+        showBookingDashboardPage();
+    });
+
+    document.querySelector('#return-report-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        const bookingId = document.querySelector('#return-booking-id').value;
+        const proof = document.querySelector('#return-proof').files[0];
+
+        if (!proof) {
+            alert('Please select a return proof file.');
+            return;
+        }
+
+        alert(
+            'Return report prepared successfully!\\n\\n' +
+            'Booking ID: ' + bookingId + '\\n' +
+            'File: ' + proof.name + '\\n\\n' +
+            'IPFS upload and smart contract submission will be connected later.'
+        );
+    });
+}
+
     document.querySelector('#dashboard-home').addEventListener('click', function () {
         showHomePage();
     });
 
     document.querySelector('#dashboard-browse').addEventListener('click', function () {
         showBrowsePage();
+    });
+
+
+    document.querySelector('#my-bookings-button').addEventListener('click', function () {
+    showBookingDashboardPage();
     });
 }
