@@ -14,21 +14,24 @@ body {
 
 /* Animated abstract background */
 
+
 body::before {
     content: "";
     position: fixed;
-    inset: -50%;
+    inset: 0;
     z-index: -2;
+    pointer-events: none;
 
     background:
-        radial-gradient(ellipse at 25% 40%, rgba(0, 110, 255, 0.35), transparent 35%),
-        radial-gradient(ellipse at 75% 35%, rgba(130, 40, 255, 0.30), transparent 35%),
-        radial-gradient(ellipse at 50% 80%, rgba(0, 180, 255, 0.18), transparent 40%),
+        linear-gradient(
+            rgba(3, 8, 23, 0.35),
+            rgba(3, 8, 23, 0.55)
+        ),
+        url("/liquid-flow.gif") center center / cover no-repeat,
         #030817;
-
-    background-size: 180% 180%;
-    animation: backgroundMove 18s ease-in-out infinite alternate;
 }
+
+
 
 body::after {
     content: "";
@@ -38,11 +41,21 @@ body::after {
     pointer-events: none;
 
     background:
-        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+        linear-gradient(
+            rgba(3, 8, 23, 0.15),
+            rgba(3, 8, 23, 0.45)
+        ),
+        linear-gradient(
+            rgba(255,255,255,0.018) 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            rgba(255,255,255,0.018) 1px,
+            transparent 1px
+        );
 
-    background-size: 50px 50px;
-    mask-image: linear-gradient(to bottom, black, transparent);
+    background-size: auto, 50px 50px, 50px 50px;
 }
 
 @keyframes backgroundMove {
@@ -998,4 +1011,337 @@ footer {
 .return-file-hint {
     color: #aab2c8;
     font-size: 13px;
+}
+
+
+
+/* =========================================
+   CAMPUSRENT — PREMIUM LIQUID GLASS THEME
+========================================= */
+
+/* Global typography and rendering */
+
+body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+    letter-spacing: -0.2px;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Selection color */
+
+::selection {
+    background: rgba(96, 165, 250, 0.35);
+    color: white;
+}
+
+/* Smooth scrolling */
+
+html {
+    scroll-behavior: smooth;
+}
+
+/* Premium glass effect */
+
+.navbar,
+.equipment-card,
+.auth-card,
+.listing-form-container,
+.dashboard-stat-card,
+.dashboard-listing,
+.booking-card,
+.return-report-card,
+.price-box > div,
+.owner-box {
+    background: linear-gradient(
+        145deg,
+        rgba(255, 255, 255, 0.085),
+        rgba(255, 255, 255, 0.025)
+    );
+
+    border: 1px solid rgba(255, 255, 255, 0.12);
+
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+
+    box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.20),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Navbar */
+
+.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    padding: 18px 6%;
+    background: rgba(3, 8, 23, 0.72);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.logo {
+    font-size: 26px;
+    letter-spacing: -1px;
+    background: linear-gradient(120deg, #ffffff, #60a5fa, #a78bfa);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+nav a {
+    font-size: 14px;
+    font-weight: 500;
+    transition: color 0.25s ease;
+}
+
+nav a:hover {
+    color: #93c5fd;
+}
+
+/* Premium buttons */
+
+button,
+.register-submit,
+.create-listing-btn,
+.view-equipment-btn,
+.book-equipment-btn,
+.booking-action-btn {
+    border-radius: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    transition: all 0.25s ease;
+}
+
+.register-btn,
+.browse-btn,
+.register-submit,
+.create-listing-btn,
+.view-equipment-btn,
+.book-equipment-btn,
+.create-listing-nav-btn,
+.booking-action-btn {
+    background: linear-gradient(
+        120deg,
+        #2563eb,
+        #6366f1,
+        #9333ea
+    );
+
+    box-shadow:
+        0 5px 25px rgba(59, 130, 246, 0.20),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.register-btn:hover,
+.browse-btn:hover,
+.register-submit:hover,
+.create-listing-btn:hover,
+.view-equipment-btn:hover,
+.book-equipment-btn:hover,
+.create-listing-nav-btn:hover,
+.booking-action-btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px rgba(99, 102, 241, 0.35);
+}
+
+/* Glass cards */
+
+.equipment-card,
+.booking-card,
+.dashboard-stat-card,
+.dashboard-listing,
+.auth-card,
+.listing-form-container {
+    border-radius: 20px;
+}
+
+.equipment-card:hover,
+.booking-card:hover {
+    transform: translateY(-6px);
+    border-color: rgba(129, 140, 248, 0.45);
+
+    box-shadow:
+        0 18px 45px rgba(0, 0, 0, 0.25),
+        0 0 30px rgba(59, 130, 246, 0.08);
+}
+
+/* Headings */
+
+.hero h1,
+.browse-heading h1,
+.dashboard-heading h1,
+.booking-dashboard-container h1,
+.auth-card h1,
+.listing-form-container h1 {
+    letter-spacing: -1.5px;
+    line-height: 1.15;
+}
+
+.hero h1 {
+    background: linear-gradient(
+        110deg,
+        #ffffff 20%,
+        #93c5fd 55%,
+        #c4b5fd 90%
+    );
+
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Form inputs */
+
+.form-group input,
+.browse-controls input,
+.browse-controls select,
+#create-listing-form input,
+#create-listing-form select,
+#create-listing-form textarea,
+.return-report-card input {
+    border-radius: 11px;
+    transition: all 0.25s ease;
+}
+
+.form-group input:focus,
+.browse-controls input:focus,
+.browse-controls select:focus,
+#create-listing-form input:focus,
+#create-listing-form select:focus,
+#create-listing-form textarea:focus,
+.return-report-card input:focus {
+    border-color: rgba(96, 165, 250, 0.8);
+
+    box-shadow:
+        0 0 0 3px rgba(59, 130, 246, 0.12),
+        0 0 20px rgba(59, 130, 246, 0.08);
+}
+
+/* Equipment images */
+
+.browse-card img,
+.details-image img {
+    transition: transform 0.5s ease;
+}
+
+.browse-card:hover img {
+    transform: scale(1.04);
+}
+
+/* Footer */
+
+footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+}
+
+/* Mobile refinements */
+
+@media (max-width: 700px) {
+    .navbar {
+        padding: 18px 5%;
+    }
+
+    .hero {
+        padding: 80px 20px 65px;
+    }
+
+    .hero h1 {
+        font-size: 34px;
+    }
+}
+
+
+
+/* =========================================
+   CAMPUSRENT — BUTTON COLOR HIERARCHY
+========================================= */
+
+/* Primary actions */
+
+.browse-btn,
+.register-submit,
+.create-listing-btn,
+.view-equipment-btn,
+.book-equipment-btn {
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    color: #ffffff;
+    border: 1px solid rgba(147, 197, 253, 0.25);
+}
+
+/* Navigation buttons */
+
+.register-btn,
+.create-listing-nav-btn {
+    background: linear-gradient(135deg, #6d28d9, #7c3aed);
+    color: white;
+    border: 1px solid rgba(196, 181, 253, 0.25);
+}
+
+/* Secondary / neutral buttons */
+
+.login-btn,
+.back-button {
+    background: rgba(255, 255, 255, 0.07);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* Booking actions */
+
+.booking-action-btn {
+    background: linear-gradient(135deg, #0e7490, #0891b2);
+    color: white;
+    border: 1px solid rgba(103, 232, 249, 0.2);
+}
+
+/* Cancel / destructive actions */
+
+.booking-action-btn.cancel {
+    background: rgba(190, 45, 65, 0.16);
+    color: #fda4af;
+    border: 1px solid rgba(251, 113, 133, 0.3);
+}
+
+/* Hover effects */
+
+.browse-btn:hover,
+.register-submit:hover,
+.create-listing-btn:hover,
+.view-equipment-btn:hover,
+.book-equipment-btn:hover {
+    background: linear-gradient(135deg, #3b82f6, #6366f1);
+}
+
+.register-btn:hover,
+.create-listing-nav-btn:hover {
+    background: linear-gradient(135deg, #7c3aed, #9333ea);
+}
+
+.login-btn:hover,
+.back-button:hover {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.booking-action-btn:hover {
+    background: linear-gradient(135deg, #0891b2, #06b6d4);
+}
+
+.booking-action-btn.cancel:hover {
+    background: rgba(190, 45, 65, 0.28);
+}
+
+
+.register-btn {
+    background: linear-gradient(135deg, #b91c1c, #e11d48);
+    color: white;
+    border: 1px solid rgba(251, 113, 133, 0.3);
+    box-shadow: 0 5px 25px rgba(225, 29, 72, 0.2);
+}
+
+.register-btn:hover {
+    background: linear-gradient(135deg, #dc2626, #f43f5e);
+    box-shadow: 0 8px 28px rgba(225, 29, 72, 0.3);
 }
