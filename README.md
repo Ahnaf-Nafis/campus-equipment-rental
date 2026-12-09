@@ -9,7 +9,7 @@ CSE 446 project. A decentralized equipment rental and escrow DApp for university
 |---|---|---|---|---|
 | 1 | Tasnim Rahman Moumita | 22301689 | Smart Contract Builder | Solidity contract, Foundry tests, deploy script, ABI, deployment records, CI, integration guide |
 | 2 | Ahnaf Nafis | 21101230 | Frontend & IPFS Developer | Vite UI (register, login, browse with filter/sort, listing, dashboards, return and dispute pages), Express + Pinata upload backend, `ipfsHelper.js` |
-| 3 | `<NAME>` | `<STUDENT ID>` | Web3 & Event Integrator | MetaMask connection, Ethers.js v6 read/write wrappers, error handling (`web3/` files on the `antik-member3-web3-integration` branch) |
+| 3 | `Antik Mahmud` | `22299184` | Web3 & Event Integrator | MetaMask connection, Ethers.js v6 read/write wrappers, error handling (`web3/` files on the `antik-member3-web3-integration` branch) |
 
 ## Architecture
 
