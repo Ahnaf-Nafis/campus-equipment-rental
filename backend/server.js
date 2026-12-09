@@ -2,9 +2,6 @@
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
@@ -24,22 +21,11 @@ app.use(cors({
 
 app.use(express.json());
 
-const uploadsDir = path.join(__dirname, 'uploads');
-fs.mkdirSync(uploadsDir, { recursive: true });
-app.use('/uploads', express.static(uploadsDir));
+const pinataJwt = process.env.PINATA_JWT;
 
-const extensionByMime = {
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/webp': '.webp',
-    'application/pdf': '.pdf'
-};
-
-function storeLocally(buffer, extension) {
-    const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 40);
-    const cid = `local-${hash}${extension}`;
-    fs.writeFileSync(path.join(uploadsDir, cid), buffer);
-    return cid;
+if (!pinataJwt || pinataJwt.trim() === '' || pinataJwt.trim() === 'your_pinata_jwt_here') {
+    console.error('PINATA_JWT is not set. Create backend/.env from backend/.env.example and set PINATA_JWT, or run start-demo.cmd and paste your key when asked.');
+    process.exit(1);
 }
 
 const storage = multer.memoryStorage();
@@ -65,12 +51,43 @@ const upload = multer({
     }
 });
 
-app.get('/api/health', function (req, res) {
-    res.json({
-        success: true,
-        message: 'CampusRent backend is running',
-        storage: process.env.PINATA_JWT ? 'pinata' : 'local'
-    });
+app.get('/api/health', async function (req, res) {
+    try {
+        const pinataResponse = await fetch(
+            'https://api.pinata.cloud/data/testAuthentication',
+            {
+                method: 'GET',
+                headers: {
+                    Authorization: `Bearer ${pinataJwt}`
+                }
+            }
+        );
+
+        if (!pinataResponse.ok) {
+            return res.status(502).json({
+                success: false,
+                storage: 'pinata',
+                pinataAuthenticated: false,
+                message: 'Pinata authentication failed. Check PINATA_JWT.'
+            });
+        }
+
+        res.json({
+            success: true,
+            message: 'CampusRent backend is running',
+            storage: 'pinata',
+            pinataAuthenticated: true
+        });
+    } catch (error) {
+        console.error('Pinata health check error:', error.message);
+
+        res.status(502).json({
+            success: false,
+            storage: 'pinata',
+            pinataAuthenticated: false,
+            message: 'Pinata authentication failed. Check PINATA_JWT.'
+        });
+    }
 });
 
 app.post('/api/upload-json', async function (req, res) {
@@ -84,22 +101,13 @@ app.post('/api/upload-json', async function (req, res) {
             });
         }
 
-        if (!process.env.PINATA_JWT) {
-            const cid = storeLocally(Buffer.from(JSON.stringify(metadata)), '.json');
-
-            return res.json({
-                success: true,
-                cid: cid
-            });
-        }
-
         const pinataResponse = await fetch(
             'https://api.pinata.cloud/pinning/pinJSONToIPFS',
             {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${process.env.PINATA_JWT}`
+                    Authorization: `Bearer ${pinataJwt}`
                 },
                 body: JSON.stringify({
                     pinataContent: metadata
@@ -115,6 +123,13 @@ app.post('/api/upload-json', async function (req, res) {
             return res.status(502).json({
                 success: false,
                 message: 'Pinata JSON upload failed'
+            });
+        }
+
+        if (!result.IpfsHash || typeof result.IpfsHash !== 'string') {
+            return res.status(502).json({
+                success: false,
+                message: 'Pinata did not return an IPFS CID'
             });
         }
 
@@ -142,16 +157,6 @@ app.post('/api/upload', upload.single('file'), async function (req, res) {
             });
         }
 
-        if (!process.env.PINATA_JWT) {
-            const extension = extensionByMime[req.file.mimetype] || '.bin';
-            const cid = storeLocally(req.file.buffer, extension);
-
-            return res.json({
-                success: true,
-                cid: cid
-            });
-        }
-
         const formData = new FormData();
 
         const fileBlob = new Blob(
@@ -166,7 +171,7 @@ app.post('/api/upload', upload.single('file'), async function (req, res) {
             {
                 method: 'POST',
                 headers: {
-                    Authorization: `Bearer ${process.env.PINATA_JWT}`
+                    Authorization: `Bearer ${pinataJwt}`
                 },
                 body: formData
             }
@@ -180,6 +185,13 @@ app.post('/api/upload', upload.single('file'), async function (req, res) {
             return res.status(502).json({
                 success: false,
                 message: 'Pinata file upload failed'
+            });
+        }
+
+        if (!result.IpfsHash || typeof result.IpfsHash !== 'string') {
+            return res.status(502).json({
+                success: false,
+                message: 'Pinata did not return an IPFS CID'
             });
         }
 

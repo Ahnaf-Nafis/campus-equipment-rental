@@ -1,9 +1,6 @@
 # Node dependencies
 node_modules/
 
-# Runtime uploads from the local (no Pinata) backend mode
-backend/uploads/
-
 # Launcher logs
 .demo-logs/
 
