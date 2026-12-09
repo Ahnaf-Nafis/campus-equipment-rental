@@ -9,6 +9,8 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
+. (Join-Path $Root 'start-demo-pinata.ps1')
+
 $RpcUrl = 'http://127.0.0.1:8545'
 $BackendUrl = 'http://127.0.0.1:3000'
 $FrontendUrl = 'http://127.0.0.1:5173'
@@ -89,6 +91,68 @@ function Test-Backend($Url) {
     }
 }
 
+function Test-NodeForVite($VersionText) {
+    $clean = $VersionText.Trim().TrimStart('v')
+    $parts = $clean.Split('.')
+
+    if ($parts.Count -lt 2) {
+        return $false
+    }
+
+    $major = 0
+    $minor = 0
+
+    [void][int]::TryParse($parts[0], [ref]$major)
+    [void][int]::TryParse($parts[1], [ref]$minor)
+
+    if ($major -eq 20 -and $minor -ge 19) {
+        return $true
+    }
+
+    if ($major -eq 21) {
+        return $false
+    }
+
+    if ($major -eq 22 -and $minor -ge 12) {
+        return $true
+    }
+
+    if ($major -ge 23) {
+        return $true
+    }
+
+    return $false
+}
+
+function Wait-ForPort($Port, [int]$TimeoutSeconds) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+
+    do {
+        if (Test-PortInUse $Port) {
+            return $true
+        }
+
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+
+    return $false
+}
+
+function Get-BackendHealth($Url) {
+    try {
+        return Invoke-RestMethod -Uri $Url -TimeoutSec 5
+    } catch {
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+            try {
+                return ($_.ErrorDetails.Message | ConvertFrom-Json)
+            } catch {
+            }
+        }
+
+        return $null
+    }
+}
+
 function Wait-ForHttp($Url, [int]$TimeoutSeconds) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 
@@ -158,14 +222,26 @@ $forge = Find-Tool 'forge'
 $anvil = Find-Tool 'anvil'
 
 if (-not $node -or -not $npm) {
-    throw "Node.js/npm was not found. Install Node.js 18 or newer from https://nodejs.org/ and run this again."
+    throw "Node.js/npm was not found. Install the Node.js 22 LTS from https://nodejs.org/ and run this again."
 }
 
 if (-not $forge -or -not $anvil) {
     throw "Foundry (forge/anvil) was not found. Install it from https://book.getfoundry.sh/getting-started/installation and run this again."
 }
 
-Write-Ok "Node $(& node --version)"
+if (-not (Test-Path (Join-Path $Root 'lib\forge-std'))) {
+    throw "lib/forge-std is missing. Download the full antik-member3 ZIP from GitHub and extract it completely."
+}
+
+$nodeVersion = (& $node --version).Trim()
+$npmVersion = (& $npm --version).Trim()
+
+if (-not (Test-NodeForVite $nodeVersion)) {
+    throw "Node.js $nodeVersion is too old for this frontend. Vite 8 needs Node 20.19+ or 22.12+. Install the Node.js 22 LTS from https://nodejs.org/ and run this again."
+}
+
+Write-Ok "Node $nodeVersion"
+Write-Ok "npm $npmVersion"
 Write-Ok "Foundry ready."
 
 Install-Dependencies (Join-Path $Root 'backend') 'backend'
@@ -237,23 +313,35 @@ $envLocal = @(
     'VITE_ANVIL_CHAIN_ID=31337'
     "VITE_ANVIL_CONTRACT_ADDRESS=$ContractAddress"
     'VITE_API_URL=http://localhost:3000/api'
-    'VITE_IPFS_GATEWAY=http://localhost:3000/uploads/'
+    'VITE_IPFS_GATEWAY=https://gateway.pinata.cloud/ipfs/'
 ) -join "`r`n"
 
 Set-Content -Path (Join-Path $Root 'frontend\.env.local') -Value $envLocal -Encoding ASCII
 Write-Ok "Wrote frontend/.env.local for this local chain."
 
+Write-Step "Pinata key"
+
+if (-not (Ensure-PinataKey 'backend\.env')) {
+    throw "Pinata key setup failed. Run start-demo.cmd again after getting the JWT from pinata.cloud."
+}
+
 Write-Step "Starting the upload backend"
+
+$health = $null
 
 if (Test-Backend "$BackendUrl/api/health") {
     Write-Ok "Backend is already running on $BackendUrl."
 } else {
+    if (Test-PortInUse 3000) {
+        throw "Port 3000 is already used by another program. Close it and run start-demo.cmd again."
+    }
+
     $backendDir = Join-Path $Root 'backend'
     $backendLog = Join-Path $LogDir 'backend.log'
 
     Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "node server.js > `"$backendLog`" 2>&1" -WorkingDirectory $backendDir
 
-    if (-not (Wait-ForHttp "$BackendUrl/api/health" 30)) {
+    if (-not (Wait-ForPort 3000 30)) {
         Write-Host "Last backend log lines:" -ForegroundColor Yellow
         Get-Content $backendLog -Tail 20 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
         throw "The backend did not start. Check the backend window for an error."
@@ -261,6 +349,32 @@ if (Test-Backend "$BackendUrl/api/health") {
 
     Write-Ok "Backend started on $BackendUrl."
 }
+
+$deadline = (Get-Date).AddSeconds(15)
+
+do {
+    $health = Get-BackendHealth "$BackendUrl/api/health"
+
+    if ($health) {
+        break
+    }
+
+    Start-Sleep -Milliseconds 500
+} while ((Get-Date) -lt $deadline)
+
+if (-not $health) {
+    throw "The backend answered but /api/health did not return JSON. Close the backend window and run start-demo.cmd again."
+}
+
+if ($health.storage -ne 'pinata') {
+    throw "The running backend is still using local storage. Close the old backend window and run start-demo.cmd again."
+}
+
+if (-not $health.pinataAuthenticated) {
+    throw "Pinata authentication failed. Check the Pinata key, or close the old backend window and run start-demo.cmd again."
+}
+
+Write-Ok "Backend health: storage=pinata, pinataAuthenticated=true."
 
 Write-Step "Starting the frontend"
 
