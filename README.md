@@ -1,108 +1,127 @@
-
 # Campus Equipment Rental Escrow
 
-CSE 446 project. A decentralized equipment rental and escrow DApp for university clubs. An Ethereum smart contract holds rental fees and security deposits in escrow, enforces the booking lifecycle, takes a 2% protocol fee, and releases funds by pull-payment. Heavy files (avatars, equipment photos and details, return proofs, dispute evidence) are pinned to IPFS through Pinata; only their CIDs are stored on-chain.
+CSE 446 project. A decentralized equipment rental and escrow DApp for university
+clubs. An Ethereum smart contract holds rental fees and security deposits in
+escrow, enforces the booking lifecycle, takes a 2% protocol fee, and releases
+funds through pull-payment. Equipment photos, avatars, return proofs and dispute
+evidence pass through the upload backend, and only their content IDs are stored
+on-chain.
+
+The `antik-member3` branch carries the assembled, runnable application: Member 1's
+smart contract, Member 2's frontend and upload backend, and Member 3's Web3
+integration.
+
+## Branches
+
+The repository keeps exactly three branches:
+
+| Branch | Contents |
+|---|---|
+| `main-Branch-Ahnaf-Nafis-21101230-Member-2` (default) | Member 2's original frontend/backend work, unchanged |
+| `moumita-member1-smart-contract` | Member 1's original smart contract work, unchanged |
+| `antik-member3` | Complete assembled app with the missing integration, fixes and run scripts |
+
+The full project runs from the `antik-member3` branch (or its ZIP). The other two
+branches preserve the submissions exactly as they were handed in.
 
 ## Team
 
-| Member | Name | Student ID | Role | Contribution |
-|---|---|---|---|---|
-| 1 | Tasnim Rahman Moumita | 22301689 | Smart Contract Builder | Solidity contract, Foundry tests, deploy script, ABI, deployment records, CI, integration guide |
-| 2 | Ahnaf Nafis | 21101230 | Frontend & IPFS Developer | Vite UI (register, login, browse with filter/sort, listing, dashboards, return and dispute pages), Express + Pinata upload backend, `ipfsHelper.js` |
-| 3 | `Antik Mahmud` | `22299184` | Web3 & Event Integrator | MetaMask connection, Ethers.js v6 read/write wrappers, error handling (`web3/` files on the `antik-member3-web3-integration` branch) |
+| Member | Name | Student ID | Role |
+|---|---|---|---|
+| 1 | Tasnim Rahman Moumita | 22301689 | Smart contract, Foundry tests, deploy script, ABI, deployments, CI |
+| 2 | Ahnaf Nafis | 21101230 | Vite UI, Express upload backend, `ipfsHelper.js` |
+| 3 | Antik Mahmud | 22299184 | MetaMask, Ethers.js v6 wrappers, event synchronization, UI integration |
 
 ## Architecture
 
 ```
-Browser (Vite UI) ──upload──► Express backend ──► Pinata ──► CID
-        │                                                      │
-        └──── Ethers.js v6 + MetaMask ──► CampusEquipmentRental.sol (CIDs + escrow)
+Browser (Vite UI) ──upload──► Express backend ──► Pinata or local disk ──► CID
+        │                                                              │
+        └──── Ethers.js v6 + MetaMask ──► CampusEquipmentRental.sol
+                                              (CIDs + escrow)
+        └──── HTTP event polling ────────► live chain notifications
 ```
 
-- **Settlement layer:** `CampusEquipmentRental.sol` (Solidity ^0.8.20, Foundry).
-- **Storage layer:** Pinata via a backend proxy, so the Pinata JWT never reaches the browser. Images render through `https://gateway.pinata.cloud/ipfs/<CID>`.
+- The settlement layer is `src/CampusEquipmentRental.sol` (Solidity ^0.8.20,
+  Foundry).
+- The storage layer is the Express backend. With a `PINATA_JWT` it pins uploads
+  to Pinata; without one it stores files in `backend/uploads/` and serves them
+  locally, so the demo runs with no external account.
+- The Web3 layer lives in `frontend/src/js/web3/`.
+- Live updates come from `frontend/src/js/web3/events.js`, which polls contract
+  events over HTTP, refreshes open dashboards, and raises toast notifications.
 
-## Branches
+## Running the app on a new PC (Windows)
 
-| Branch | Owner | Contents |
-|---|---|---|
-| `moumita-member1-smart-contract` | Member 1 | `src/`, `test/`, `script/`, `abi/`, `deployments/`, `foundry.toml`, `.github/workflows/test.yml`, `GUIDELINE DOC/` |
-| `main-Branch-Ahnaf-Nafis-21101230-Member-2` (default) | Member 2 | `frontend/`, `backend/` |
-| `antik-member3-web3-integration` | Member 3 | Same `frontend/` and `backend/`, plus root-level `config.js`, `wallet.js`, `readFunctions.js`, `writeFunctions.js`, `blockchain.js`, `CampusEquipmentRental.abi.json`, `package.json` |
+> The printable walkthrough lives in `DEMO-RUNBOOK.html` (open in a browser and
+> print to PDF) and `DEMO-RUNBOOK.md`. `DEMO-RUNBOOK.pdf` is the ready-made PDF.
 
-## Smart Contract
+### Prerequisites
 
-**Roles**
-- **Coordinator:** the deployer. Resolves disputes and collects fees. Cannot register, list or book.
-- **Owner:** registered user who lists equipment and receives net rental fees.
-- **Borrower:** registered user who books equipment and locks ETH. An owner cannot book their own listing.
+- Node.js 18 or newer (`node` and `npm` on PATH)
+- [Foundry](https://book.getfoundry.sh/getting-started/installation) (`forge` and
+  `anvil` on PATH, or installed in `%USERPROFILE%\.foundry\bin`)
+- MetaMask browser extension
 
-**State machine**
+No Pinata account is needed for the local demo.
 
-```
-Listing:  Available ⇄ Unavailable
+### One-command start
 
-Booking:  Booked ──confirmPickup──► InUse ──reportReturn──► ReturnReported ──approveReturn──► Resolved
-            │                         │                          │
-            ├─cancelBooking─► Cancelled        (owner, after returnDeadline)   openDispute (either party)
-            └─expireBooking─► Expired                   └──────► Disputed ◄──────────┘
-                                                                    │ resolveDispute (coordinator)
-                                                                    ▼
-                                                                 Resolved
-```
+1. The `antik-member3` branch is downloaded or cloned, and the folder is opened.
+2. `start-demo.cmd` is double-clicked.
 
-**Rules**
-- `bookListing` requires `msg.value == rentalFee + deposit` exactly, `pickupDeadline > now`, `returnDeadline > pickupDeadline`, and an `Available` listing.
-- `confirmPickup` / `cancelBooking`: borrower only, while `Booked` and before `pickupDeadline`. `expireBooking`: owner or borrower, at or after `pickupDeadline`. Cancel and expiry credit `rentalFee + deposit` to the borrower and reset the listing to `Available`.
-- `reportReturn`: borrower only, while `InUse` (late returns allowed until a dispute is opened).
-- `openDispute`: either party while `ReturnReported`; owner only while `InUse` after `returnDeadline`.
-- `resolveDispute(bookingId, ownerDepositAward)`: coordinator only. If a return was reported, `0 <= award <= deposit`; if not, `award == deposit`. The listing resets to `Available` only if a return was reported.
-- `claimFunds()`: pull-payment. Balance is zeroed before the ETH transfer.
+The launcher:
 
-**Fee math** (`fee = rentalFee * 2 / 100`)
+- checks Node.js and Foundry,
+- runs `npm ci` in `backend/` and `frontend/` on the first run,
+- starts Anvil on `http://127.0.0.1:8545` when it is not already running,
+- deploys the contract on a fresh chain (or reuses the running one),
+- writes `frontend/.env.local` with the correct contract address,
+- starts the backend on port 3000 and the frontend on port 5173,
+- opens `http://localhost:5173`.
 
-| | Coordinator | Owner | Borrower |
-|---|---|---|---|
-| Approve return | `fee` | `rentalFee - fee` | `deposit` |
-| Resolve dispute | `fee` | `rentalFee - fee + award` | `deposit - award` |
+The launcher is safe to run more than once: an existing Anvil node, backend and
+frontend are reused. The Anvil, backend and frontend windows stay open during the
+presentation.
 
-Example: `rentalFee = 0.02 ETH`, `deposit = 0.08 ETH` → Coordinator 0.0004, Owner 0.0196, Borrower 0.08 ETH.
+### Manual start
 
-**Interface**
-- Write: `registerUser`, `createListing`, `bookListing` (payable), `confirmPickup`, `cancelBooking`, `expireBooking`, `reportReturn`, `approveReturn`, `openDispute`, `resolveDispute`, `claimFunds`
-- Read: `coordinator`, `getUserProfile`, `getListing`, `getBooking`, `getAllListings`, `getAllBookings`, `getListingCount`, `getBookingCount`, `getWithdrawableBalance`
-- Events: `UserRegistered`, `ListingCreated`, `ListingStatusChanged`, `BookingCreated`, `BookingStatusChanged`, `ReturnReported`, `DisputeOpened`, `DisputeResolved`, `FundsCredited`, `FundsWithdrawn`
-
-## Setup
-
-**Prerequisites:** [Foundry](https://book.getfoundry.sh/), Node.js 18+, MetaMask, a Pinata account (JWT).
-
-### 1. Contract (branch `moumita-member1-smart-contract`)
+The same stack runs from four terminals:
 
 ```bash
-git checkout moumita-member1-smart-contract
-git submodule update --init --recursive   # installs lib/forge-std
-forge build --sizes
-forge test -vvv                            # 10 tests
-```
+# Terminal 1
+anvil
 
-Run a local node in a separate terminal:
-
-```bash
-anvil                                      # http://127.0.0.1:8545, Chain ID 31337
-```
-
-Deploy (Anvil account #0 becomes the Coordinator):
-
-```bash
-export PRIVATE_KEY=<anvil-account-0-private-key>
+# Terminal 2 (from the project root)
 forge script script/DeployCampusEquipmentRental.s.sol \
-  --rpc-url http://127.0.0.1:8545 --private-key $PRIVATE_KEY --broadcast
+  --rpc-url http://127.0.0.1:8545 \
+  --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+  --broadcast
+
+# Terminal 3
+cd backend
+npm ci
+node server.js
+
+# Terminal 4
+cd frontend
+npm ci
+npm run dev
 ```
 
-The ABI is at `abi/CampusEquipmentRental.json`.
+The app is served at `http://localhost:5173`. On a fresh Anvil chain the contract
+deploys to:
 
-### 2. MetaMask (local network)
+```
+0x5FbDB2315678afecb367f032d93F642f64180aa3
+```
+
+An address that differs is written to `frontend/.env.local` as
+`VITE_ANVIL_CONTRACT_ADDRESS=...` (the launcher does this automatically).
+
+## MetaMask setup
+
+The local network uses these values:
 
 | Field | Value |
 |---|---|
@@ -111,60 +130,129 @@ The ABI is at `abi/CampusEquipmentRental.json`.
 | Chain ID | `31337` |
 | Currency symbol | `ETH` |
 
-Import at least 3 Anvil accounts: #0 = Coordinator, #1 = Owner, #2 = Borrower.
+The app can also add and switch the network automatically through MetaMask.
 
-### 3. Pinata backend (`backend/`)
+The public Anvil test accounts below are imported for local development only and
+are never used on a real network:
+
+| Role | Address | Private key |
+|---|---|---|
+| Coordinator | `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` | `0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80` |
+| Owner | `0x70997970C51812dc3A010C7d01b50e0d17dc79C8` | `0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d` |
+| Borrower | `0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC` | `0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a` |
+
+Each account starts with 10,000 test ETH.
+
+## Demo walkthrough
+
+1. **Owner registration.** The Owner account is selected in MetaMask, **Register**
+   is opened, a name and an avatar image (JPG/PNG/WEBP) are entered, and the
+   MetaMask transaction is confirmed.
+2. **Borrower registration.** MetaMask switches to the Borrower account (the page
+   reloads automatically), and a different name/avatar is registered.
+3. **Listing creation.** As Owner, **+ List Equipment** is opened, the equipment
+   details are filled in with a rental fee of `0.05` ETH and a deposit of `0.3`
+   ETH, a photo is chosen, and the transaction is confirmed.
+4. **Booking.** As Borrower, **Browse Equipment → View Details** is opened, a
+   pickup deadline a few hours ahead and a later return deadline are chosen,
+   **Book Equipment** is clicked, and `0.35` ETH is approved in MetaMask.
+5. **Lifecycle.** As Borrower, **Confirm Pickup** is followed by **Report Return**
+   with a proof image or PDF. As Owner, **My Dashboard → Open Booking Dashboard →
+   Approve Return** resolves the booking.
+6. **Funds.** The Owner withdrawable balance is `0.049` ETH (0.05 minus the 2%
+   protocol fee), and the Borrower receives the `0.3` ETH deposit back. **Claim
+   Funds** is used from each wallet.
+7. **Live events.** A dashboard stays open in one tab while a transaction is
+   submitted from another account. A toast appears and the dashboard reloads
+   without a browser refresh.
+8. **Dispute path (optional).** The listing is booked again, pickup is confirmed
+   and a return is reported, then **Open Dispute** is clicked with evidence
+   attached. MetaMask switches to the Coordinator account, **Login** is used (the
+   coordinator needs no registration), the booking dashboard is opened, and
+   **Resolve Dispute** is clicked.
+
+## Configuration
+
+`frontend/src/js/web3/config.js` selects the network from `VITE_NETWORK` (default
+`anvil`) and reads overrides from `frontend/.env` or `frontend/.env.local`.
+
+| Variable | Default |
+|---|---|
+| `VITE_NETWORK` | `anvil` |
+| `VITE_ANVIL_RPC_URL` | `http://127.0.0.1:8545` |
+| `VITE_ANVIL_CHAIN_ID` | `31337` |
+| `VITE_ANVIL_CONTRACT_ADDRESS` | `0x5FbDB2315678afecb367f032d93F642f64180aa3` |
+| `VITE_API_URL` | `http://localhost:3000/api` |
+| `VITE_IPFS_GATEWAY` | `http://localhost:3000/uploads/` on Anvil, Pinata otherwise |
+| `VITE_SEPOLIA_RPC_URL` | `https://ethereum-sepolia-rpc.publicnode.com` |
+| `VITE_SEPOLIA_CHAIN_ID` | `11155111` |
+| `VITE_SEPOLIA_CONTRACT_ADDRESS` | `0xD333f8635b5B644ACbB4e4f7D7b79f239B66dDEA` |
+| `VITE_CONTRACT_ADDRESS` | overrides the selected network |
+| `VITE_CHAIN_ID` | overrides the selected network |
+| `VITE_RPC_URL` | overrides the selected network |
+
+### Optional Pinata storage
+
+`PINATA_JWT` is set in `backend/.env` (copied from `backend/.env.example`) to pin
+uploads to IPFS. Without it, uploads are written to `backend/uploads/` and served
+at `http://localhost:3000/uploads/`, which is the default demo mode.
+
+## Smart contract rules
+
+- Coordinator: deployer, resolves disputes, collects fees. The coordinator cannot
+  register, list or book.
+- Owner: registered user who lists equipment and receives net rental fees.
+- Borrower: registered user who books equipment and locks ETH. An owner cannot
+  book their own listing.
+
+```
+Listing:  Available ⇄ Unavailable
+
+Booking:  Booked ──confirmPickup──► InUse ──reportReturn──► ReturnReported ──approveReturn──► Resolved
+            │                         │                          │
+            ├─cancelBooking─► Cancelled        (owner, after returnDeadline)   openDispute (either party)
+            └─expireBooking─► Expired                   └──────► Disputed ◄──────────┘
+                                                                     │ resolveDispute (coordinator)
+                                                                     ▼
+                                                                  Resolved
+```
+
+- `bookListing` requires `msg.value == rentalFee + deposit` exactly.
+- The rental fee is charged once per booking, not per day.
+- A dispute is opened once, together with an evidence CID. The contract has no
+  later "add evidence" call.
+- `claimFunds()` is pull-payment: balances are credited first and claimed
+  manually.
+
+## Tests
+
+`forge-std` is vendored under `lib/forge-std`, so no submodule setup is needed.
 
 ```bash
-cd backend
-cp .env.example .env        # set PINATA_JWT (PORT defaults to 3000)
-npm install
-node server.js              # http://localhost:3000
+forge build --sizes
+forge test -vvv
 ```
 
-Endpoints: `GET /api/health`, `POST /api/upload` (file field `file`; JPG, PNG, WEBP, PDF; max 10 MB), `POST /api/upload-json`. Each returns `{ success, cid }`. CORS allows `http://localhost:5173` only.
+All 10 contract tests pass.
 
-### 4. Frontend (`frontend/`)
+## Troubleshooting
 
-```bash
-cd frontend
-npm install
-npm install ethers          # needed once the web3 module is wired in
-npm run dev                 # http://localhost:5173
-```
+- **Port 8545 in use by a non-Anvil chain.** The other chain is stopped, or the
+  RPC port is changed and `frontend/.env.local` is updated.
+- **Port 5173 in use.** Vite picks 5174; the backend accepts any localhost port,
+  and the URL printed by Vite is used.
+- **"This wallet is not registered yet."** That MetaMask account is registered
+  first. The Coordinator is the only wallet that skips registration.
+- **"MetaMask has not authorized this site."** MetaMask → Connected Sites →
+  `localhost:5173` is disconnected, then the page is reloaded and reconnected.
+- **Images do not load.** The backend runs and
+  `http://localhost:3000/api/health` returns `"storage":"local"`.
+- **An Anvil restart leaves everything empty.** A restart wipes local chain
+  state. `start-demo.cmd` is rerun, the contract is redeployed, and the wallets
+  are registered again.
+- **A fresh PC cannot find `forge`/`anvil`.** Foundry is installed from
+  https://book.getfoundry.sh/getting-started/installation and the terminal is
+  reopened, or the binaries are placed in `%USERPROFILE%\.foundry\bin`.
 
-### 5. Web3 module (Member 3 branch)
-
-Copy the root-level web3 files into `frontend/src/js/web3/` and import from `blockchain.js`:
-
-```js
-import * as chain from './web3/blockchain.js';
-await chain.connectWallet();
-await chain.registerUser(name, avatarCID);
-```
-
-Edit `config.js` for the target network: `CONTRACT_ADDRESS`, `CHAIN_ID`, `CHAIN_ID_HEX`, `RPC_URL`. The committed values target Sepolia.
-
-## Deployments
-
-| Network | Chain ID | Contract address | Coordinator |
-|---|---|---|---|
-| Anvil Local | 31337 | `0x5FbDB2315678afecb367f032d93F642f64180aa3` | `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` |
-| Sepolia | 11155111 | `0xD333f8635b5B644ACbB4e4f7D7b79f239B66dDEA` | `0xb40306e69Dfe72be1df7De8baE32f2582b186A08` |
-
-Records: `deployments/anvil-local.json`, `deployments/sepolia.json`. Anvil addresses are only valid for a fresh node on the same machine.
-
-## Environment Variables
-
-`backend/.env` (never committed; `.env` is git-ignored):
-
-```
-PINATA_JWT=your_pinata_jwt_here
-PORT=3000
-```
-
-
-## Security Notes
-
-- No private keys, seed phrases or JWTs are committed; use `.env.example` only.
-- Student project, not independently audited.
+No private keys, seed phrases or Pinata JWTs are committed. The Anvil keys above
+are public local test keys.

@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Equipment Rental — Demo Runbook</title>
+<style>
+  :root {
+    --ink: #12151a;
+    --muted: #5b6673;
+    --line: #d8dee6;
+    --accent: #0b5fff;
+    --accent-soft: #eef4ff;
+    --code-bg: #f4f6f9;
+    --warn: #b42318;
+    --warn-bg: #fef3f2;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    background: #eef1f5;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+    background: #fff;
+    padding: 56px 64px 72px;
+  }
+
+  /* ---------- cover ---------- */
+  .cover {
+    border-bottom: 3px solid var(--accent);
+    padding-bottom: 28px;
+    margin-bottom: 40px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 700;
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-size: 34px;
+    line-height: 1.15;
+    margin: 0 0 14px;
+    letter-spacing: -.4px;
+  }
+  .subtitle {
+    font-size: 16px;
+    color: var(--muted);
+    margin: 0 0 22px;
+    max-width: 60ch;
+  }
+  .meta {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 6px 18px;
+    font-size: 14px;
+    margin: 0;
+  }
+  .meta dt { color: var(--muted); }
+  .meta dd { margin: 0; font-weight: 600; word-break: break-word; }
+
+  /* ---------- headings ---------- */
+  h2 {
+    font-size: 22px;
+    margin: 44px 0 6px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    letter-spacing: -.2px;
+  }
+  h3 {
+    font-size: 17px;
+    margin: 26px 0 6px;
+    color: #0d1b2a;
+  }
+  h2 .num, h3 .num { color: var(--accent); }
+
+  p { margin: 10px 0; }
+  ul, ol { margin: 10px 0; padding-left: 24px; }
+  li { margin: 5px 0; }
+
+  /* ---------- tables ---------- */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 18px;
+    font-size: 14px;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid var(--line);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--accent-soft);
+    font-weight: 700;
+    color: #0b2d6b;
+  }
+  tbody tr:nth-child(even) td { background: #fafbfd; }
+
+  /* ---------- code ---------- */
+  code {
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: .88em;
+    background: var(--code-bg);
+    border: 1px solid #e4e8ee;
+    border-radius: 4px;
+    padding: 1px 5px;
+    word-break: break-word;
+  }
+  pre {
+    background: #10151c;
+    color: #e6edf6;
+    padding: 14px 16px;
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 12px 0 18px;
+    page-break-inside: avoid;
+  }
+  pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  /* ---------- callouts ---------- */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 16px;
+    border-radius: 0 6px 6px 0;
+    margin: 18px 0;
+  }
+  .callout p:first-child { margin-top: 0; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  .warn {
+    border-left: 4px solid var(--warn);
+    background: var(--warn-bg);
+    padding: 12px 16px;
+    border-radius: 0 6px 6px 0;
+    margin: 18px 0;
+  }
+  .warn p:first-child { margin-top: 0; }
+  .warn p:last-child { margin-bottom: 0; }
+
+  blockquote {
+    margin: 12px 0;
+    padding: 4px 0 4px 16px;
+    border-left: 3px solid var(--line);
+    color: #2b3645;
+    font-style: italic;
+  }
+
+  /* ---------- contents ---------- */
+  .toc {
+    background: #fafbfd;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 16px 22px;
+    margin: 22px 0 8px;
+    page-break-inside: avoid;
+  }
+  .toc h2 {
+    border: 0; padding: 0; margin: 0 0 8px; font-size: 15px;
+    text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
+  }
+  .toc ol { margin: 0; padding-left: 20px; }
+  .toc li { margin: 3px 0; }
+
+  /* ---------- checklist ---------- */
+  .check { list-style: none; padding-left: 4px; }
+  .check li {
+    position: relative;
+    padding-left: 28px;
+    margin: 8px 0;
+  }
+  .check li::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 4px;
+    width: 13px; height: 13px;
+    border: 1.5px solid #8b97a6;
+    border-radius: 3px;
+  }
+
+  .step {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 20px 10px;
+    margin: 20px 0;
+    page-break-inside: avoid;
+  }
+  .step h3 { margin-top: 14px; }
+
+  .pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    background: var(--accent-soft);
+    color: #0b2d6b;
+    border-radius: 999px;
+    padding: 2px 9px;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+
+  footer {
+    margin-top: 48px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ---------- print ---------- */
+  @page { size: A4; margin: 16mm 14mm; }
+  @media print {
+    body { background: #fff; font-size: 10.5pt; }
+    .page { max-width: none; padding: 0; margin: 0; }
+    h2 { page-break-after: avoid; }
+    h3 { page-break-after: avoid; }
+    table, pre, .callout, .warn, .step, .toc { page-break-inside: avoid; }
+    .pagebreak { page-break-before: always; }
+    a { color: var(--ink); text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ===================== COVER ===================== -->
+  <header class="cover">
+    <p class="eyebrow">CSE 446 · Project Demonstration</p>
+    <h1>Campus Equipment Rental<br>Demo Runbook</h1>
+    <p class="subtitle">
+      A decentralized equipment rental and escrow DApp for university clubs.
+      Rental fees and security deposits are held by an Ethereum smart contract,
+      the booking lifecycle is enforced on-chain, and a 2% protocol fee is taken
+      at settlement.
+    </p>
+    <dl class="meta">
+      <dt>Repository</dt>
+      <dd>https://github.com/Ahnaf-Nafis/campus-equipment-rental</dd>
+      <dt>Branch to download</dt>
+      <dd><code>antik-member3</code> (the runnable branch)</dd>
+      <dt>Document version</dt>
+      <dd>1.0</dd>
+    </dl>
+  </header>
+
+  <!-- ===================== HOW TO USE ===================== -->
+  <h2>How to use this document</h2>
+  <table>
+    <thead>
+      <tr><th style="width:26%">Format</th><th>Steps</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>PDF version</strong></td>
+        <td><code>DEMO-RUNBOOK.html</code> opens in any browser, <strong>Ctrl + P</strong>
+            is pressed, and <em>Destination: Save as PDF</em> is chosen. Printing the
+            Markdown file directly also works, but the HTML version is already
+            formatted.</td>
+      </tr>
+      <tr>
+        <td><strong>Google Docs version</strong></td>
+        <td><code>DEMO-RUNBOOK.html</code> is uploaded to Google Drive
+            (<em>New</em> → <em>File upload</em>), right-clicked, and opened with
+            <em>Google Docs</em>. Headings and tables are kept.</td>
+      </tr>
+      <tr>
+        <td><strong>Plain copy-paste version</strong></td>
+        <td>The contents of <code>DEMO-RUNBOOK.md</code> paste into any editor or
+            notes app.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li>ZIP download</li>
+      <li>Prerequisites</li>
+      <li>App start</li>
+      <li>MetaMask setup</li>
+      <li>Rehearsal and clean reset</li>
+      <li>Live demo script (11 steps)</li>
+      <li>Troubleshooting during the demo</li>
+      <li>Demo-day checklist</li>
+      <li>Quick reference (URLs, accounts, contract)</li>
+    </ol>
+  </div>
+
+  <!-- ===================== 1 ===================== -->
+  <h2><span class="num">1.</span> ZIP download</h2>
+
+  <div class="warn">
+    <p><strong>Important:</strong> the repository's default branch is Nafis's
+    branch — the original submission. It <strong>does not</strong> contain the
+    runnable app. The runnable app lives on the
+    <code>antik-member3</code> branch.</p>
+  </div>
+
+  <p>Direct link:</p>
+  <pre><code>https://github.com/Ahnaf-Nafis/campus-equipment-rental/archive/refs/heads/antik-member3.zip</code></pre>
+
+  <p>On GitHub, the branch dropdown (which shows
+     <code>main-Branch-Ahnaf-Nafis-21101230-Member-2</code>) is switched to
+     <strong><code>antik-member3</code></strong>, then
+     <strong>Code → Download ZIP</strong> produces the archive.</p>
+
+  <p>The ZIP is extracted to a normal folder such as
+     <code>C:\Demo\antik-member3</code>; nothing runs from inside the ZIP preview
+     window.</p>
+
+  <p><strong>Quick check:</strong> the extracted folder contains
+     <code>start-demo.cmd</code>, <code>start-demo.ps1</code>,
+     <code>backend</code>, <code>frontend</code>, and <code>src</code>.</p>
+
+  <!-- ===================== 2 ===================== -->
+  <h2><span class="num">2.</span> Prerequisites</h2>
+
+  <p>PowerShell reports the installed versions:</p>
+  <pre><code>node --version
+npm --version
+anvil --version
+forge --version</code></pre>
+
+  <table>
+    <thead>
+      <tr><th style="width:34%">Requirement</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Node.js 18 or newer</td><td>Install the LTS version from https://nodejs.org</td></tr>
+      <tr><td>Foundry (<code>anvil</code>, <code>forge</code>)</td>
+          <td>https://book.getfoundry.sh/getting-started/installation</td></tr>
+      <tr><td>MetaMask</td><td>Browser extension (Chrome, Edge, Brave or Firefox)</td></tr>
+      <tr><td>Internet, first run only</td>
+          <td>Used to download npm packages and the Solidity compiler</td></tr>
+    </tbody>
+  </table>
+
+  <p>When Foundry is installed but <code>anvil</code> is “not recognized”, the
+     launcher also looks in <code>%USERPROFILE%\.foundry\bin\anvil.exe</code>,
+     so the start still works.</p>
+
+  <!-- ===================== 3 ===================== -->
+  <h2><span class="num">3.</span> App start</h2>
+
+  <p>In the extracted folder, <code>start-demo.cmd</code> is double-clicked.</p>
+
+  <p>On the first run the launcher:</p>
+  <ol>
+    <li>installs the backend and frontend dependencies,</li>
+    <li>starts Anvil on <code>http://127.0.0.1:8545</code>,</li>
+    <li>compiles and deploys the smart contract,</li>
+    <li>generates <code>frontend/.env.local</code> with the correct contract address,</li>
+    <li>starts the upload backend on port 3000,</li>
+    <li>starts the frontend on port 5173,</li>
+    <li>opens the browser automatically.</li>
+  </ol>
+
+  <p>Three windows appear:</p>
+  <table>
+    <thead>
+      <tr><th style="width:26%">Window</th><th>What it is</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Anvil</td><td>The local blockchain</td></tr>
+      <tr><td>Backend</td><td>The upload server (avatars, photos, return proof, evidence)</td></tr>
+      <tr><td>Frontend</td><td>The Vite dev server</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <p><strong>All three windows stay open.</strong> Closing the Anvil window
+    wipes the local chain.</p>
+  </div>
+
+  <p>A “Windows protected your PC” prompt is cleared with
+     <strong>More info → Run anyway</strong>. The <code>.ps1</code> file is not
+     double-clicked; <code>start-demo.cmd</code> is the entry point.</p>
+
+  <p>The app opens at:</p>
+  <pre><code>http://127.0.0.1:5173</code></pre>
+
+  <!-- ===================== 4 ===================== -->
+  <h2><span class="num">4.</span> MetaMask setup</h2>
+
+  <h3>The network</h3>
+  <table>
+    <thead><tr><th style="width:38%">Field</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Network name</td><td>Anvil Local</td></tr>
+      <tr><td>RPC URL</td><td><code>http://127.0.0.1:8545</code></td></tr>
+      <tr><td>Chain ID</td><td><code>31337</code></td></tr>
+      <tr><td>Currency symbol</td><td>ETH</td></tr>
+    </tbody>
+  </table>
+
+  <h3>The three demo accounts</h3>
+  <p>The accounts are imported through MetaMask → account menu →
+     <strong>Add account → Import account</strong>:</p>
+  <table>
+    <thead><tr><th style="width:22%">Role</th><th>Private key</th></tr></thead>
+    <tbody>
+      <tr><td>Owner</td><td><code>0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d</code></td></tr>
+      <tr><td>Borrower</td><td><code>0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a</code></td></tr>
+      <tr><td>Coordinator</td><td><code>0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>Each account starts with 10,000 test ETH. These are the public Anvil
+     development keys — local use only, never used on a real network.</p>
+
+  <!-- ===================== 5 ===================== -->
+  <h2><span class="num">5.</span> Rehearsal and clean reset</h2>
+
+  <p>The full flow runs once on the presentation PC so the whole path is known to
+     work. The chain is then reset for the live demonstration:</p>
+  <ol>
+    <li>The <strong>Anvil</strong>, <strong>backend</strong> and
+        <strong>frontend</strong> windows are closed.</li>
+    <li><code>start-demo.cmd</code> is double-clicked again.</li>
+    <li>A fresh chain starts, the contract is redeployed, and the app opens.</li>
+  </ol>
+  <p>The app is then empty and ready for a demonstration from scratch.</p>
+
+  <div class="pagebreak"></div>
+
+  <!-- ===================== 6 ===================== -->
+  <h2><span class="num">6.</span> Live demo script</h2>
+  <p>The demo starts with the <strong>Owner</strong> account.</p>
+
+  <div class="step">
+    <h3>Step 1 — The running app</h3>
+    <p><code>http://127.0.0.1:5173</code> is open and the homepage is visible.
+       The line used with it:</p>
+    <blockquote>“The frontend is a Vite app using Ethers.js v6. It reads listings
+      directly from the smart contract and uploads images through the backend.”</blockquote>
+    <p>The three terminal windows (Anvil, backend, frontend) are pointed out.</p>
+  </div>
+
+  <div class="step">
+    <h3>Step 2 — Owner registration</h3>
+    <ol>
+      <li>MetaMask selects <strong>Owner</strong>.</li>
+      <li><strong>Register</strong> is opened.</li>
+      <li>Name: <code>Owner Demo</code>.</li>
+      <li>Avatar: any JPG or PNG.</li>
+      <li><strong>Register Wallet</strong> is clicked and the MetaMask transaction
+          is confirmed.</li>
+      <li>“Registration confirmed” appears.</li>
+    </ol>
+    <p>Result: <strong>My Dashboard</strong>.</p>
+  </div>
+
+  <div class="step">
+    <h3>Step 3 — Borrower registration</h3>
+    <ol>
+      <li>MetaMask switches to <strong>Borrower</strong>; the page reloads automatically.</li>
+      <li><strong>Register</strong> is opened.</li>
+      <li>Name: <code>Borrower Demo</code>.</li>
+      <li>A different avatar is chosen.</li>
+      <li><strong>Register Wallet</strong> is clicked and the transaction is confirmed.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <h3>Step 4 — Owner creates a listing</h3>
+    <ol>
+      <li>MetaMask switches back to <strong>Owner</strong>.</li>
+      <li><strong>+ List Equipment</strong> is opened.</li>
+      <li>The form is filled in with:</li>
+    </ol>
+    <table>
+      <thead><tr><th style="width:40%">Field</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Equipment Name</td><td>Canon DSLR Camera</td></tr>
+        <tr><td>Category</td><td>Electronics</td></tr>
+        <tr><td>Description</td><td>DSLR available for campus events</td></tr>
+        <tr><td>Condition</td><td>Good</td></tr>
+        <tr><td>Rental Fee</td><td>0.05</td></tr>
+        <tr><td>Security Deposit</td><td>0.3</td></tr>
+        <tr><td>Photo</td><td>any image</td></tr>
+      </tbody>
+    </table>
+    <ol start="4">
+      <li><strong>Create Listing</strong> is clicked and the MetaMask transaction
+          is confirmed.</li>
+    </ol>
+    <p>Result: <strong>My Dashboard → My Listings = 1</strong>.</p>
+  </div>
+
+  <div class="step">
+    <h3>Step 5 — Borrower books it</h3>
+    <ol>
+      <li>MetaMask switches to <strong>Borrower</strong>.</li>
+      <li><strong>Browse Equipment</strong> is opened.</li>
+      <li>The camera is opened, then <strong>View Details</strong>.</li>
+      <li>The pickup deadline is set about <strong>2 hours from now</strong> and the
+          return deadline <strong>24 hours from now</strong>.</li>
+      <li><strong>Book Equipment</strong> is clicked.</li>
+      <li>MetaMask asks for <strong>0.35 ETH</strong> (0.05 fee + 0.3 deposit);
+          the request is confirmed.</li>
+    </ol>
+    <p>Result: the Booking Dashboard shows the status <strong>Booked</strong>, with
+       <strong>Confirm Pickup</strong> and <strong>Cancel Booking</strong> buttons.</p>
+  </div>
+
+  <div class="step">
+    <h3>Step 6 — Pickup and return <span class="pill">Borrower</span></h3>
+    <ol>
+      <li><strong>Confirm Pickup</strong> is clicked; the status becomes <strong>InUse</strong>.</li>
+      <li><strong>Report Return</strong> is opened.</li>
+      <li>Any image or PDF is uploaded as proof.</li>
+      <li><strong>Submit Return Report</strong> is clicked; the status becomes
+          <strong>ReturnReported</strong>.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <h3>Step 7 — Owner approves the return <span class="pill">Owner</span></h3>
+    <ol>
+      <li>MetaMask switches to <strong>Owner</strong>.</li>
+      <li><strong>My Dashboard → Open Booking Dashboard</strong> is opened.</li>
+      <li><strong>Approve Return</strong> is clicked and the MetaMask transaction
+          is confirmed.</li>
+    </ol>
+    <p>Result: the status becomes <strong>Resolved</strong>.</p>
+  </div>
+
+  <div class="step">
+    <h3>Step 8 — The money movement</h3>
+    <ol>
+      <li>As <strong>Owner</strong>, <strong>Claim Funds</strong> is clicked. The
+          balance shows <strong>0.049 ETH</strong> (0.05 minus the 2% protocol fee).</li>
+      <li>As <strong>Borrower</strong>, <strong>Claim Funds</strong> is clicked. The
+          <strong>0.3 ETH</strong> deposit is returned.</li>
+      <li>Both dashboard balances return to 0.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <h3>Step 9 — Live event synchronization</h3>
+    <ol>
+      <li>The <strong>Booking Dashboard</strong> stays open in one tab.</li>
+      <li>The app is opened in a second tab.</li>
+      <li>A transaction is made from one tab (for example, the listing is booked
+          again or an approval is submitted).</li>
+      <li>In the first tab, a toast appears and the dashboard refreshes by itself
+          within a few seconds.</li>
+    </ol>
+    <blockquote>“The frontend polls contract events over HTTP, so every open
+      dashboard stays synchronized without a manual refresh.”</blockquote>
+  </div>
+
+  <div class="step">
+    <h3>Step 10 — Dispute and coordinator resolution <span class="pill">Optional but strong</span></h3>
+    <ol>
+      <li>The listing is booked again as the Borrower.</li>
+      <li>Pickup is confirmed, then the return is reported.</li>
+      <li><strong>Open Dispute</strong> is clicked, evidence is uploaded, and the
+          form is submitted.</li>
+      <li>MetaMask switches to <strong>Coordinator</strong>.</li>
+      <li><strong>Login</strong> is used, not Register — the coordinator is not
+          allowed to register.</li>
+      <li><strong>My Dashboard → Open Booking Dashboard</strong> is opened.</li>
+      <li><strong>Resolve Dispute</strong> is clicked.</li>
+      <li><code>0</code> is entered to return the full deposit to the borrower, or
+          <code>0.3</code> to award it to the owner.</li>
+      <li>The MetaMask transaction is confirmed; the status becomes
+          <strong>Resolved</strong>.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <h3>Step 11 — Optional technical proof</h3>
+    <p>In a PowerShell window inside the project folder:</p>
+    <pre><code>forge test</code></pre>
+    <p><strong>10 tests passed</strong> appears. This proves the contract rules are
+       covered by tests.</p>
+  </div>
+
+  <!-- ===================== 7 ===================== -->
+  <h2><span class="num">7.</span> Troubleshooting during the demo</h2>
+  <table>
+    <thead>
+      <tr><th style="width:38%">Problem</th><th>Fix</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>The <code>antik-member3</code> ZIP has no <code>start-demo.cmd</code></td>
+          <td>The main branch was downloaded; the <code>antik-member3</code>
+              branch ZIP is the correct one.</td></tr>
+      <tr><td><code>anvil</code> / <code>forge</code> not recognized</td>
+          <td>Foundry is installed, or the binaries are placed in
+              <code>%USERPROFILE%\.foundry\bin</code>.</td></tr>
+      <tr><td>The launcher window shows an error</td>
+          <td><code>.demo-logs\backend.log</code> or
+              <code>.demo-logs\frontend.log</code> in the extracted folder holds the
+              details.</td></tr>
+      <tr><td>Port 5173 is in use</td>
+          <td>The launcher picks the next free port automatically and opens it.</td></tr>
+      <tr><td>Port 8545 is used by another chain</td>
+          <td>The other blockchain tool is closed, then the launcher is rerun.</td></tr>
+      <tr><td>“This wallet is not registered yet”</td>
+          <td>That account is registered first, or a registered account is
+              selected.</td></tr>
+      <tr><td>MetaMask says the site is not authorized</td>
+          <td>MetaMask → Connected Sites → the site is disconnected → the page is
+              reloaded → the site is reconnected.</td></tr>
+      <tr><td>Images do not appear</td>
+          <td>The backend window was closed; <code>start-demo.cmd</code> restarts
+              it.</td></tr>
+      <tr><td>Everything is empty after a restart</td>
+          <td>Anvil restarted, so the chain was reset; <code>start-demo.cmd</code>
+              is rerun and the accounts are registered again.</td></tr>
+      <tr><td>The app opens but stays blank</td>
+          <td>The frontend window and <code>.demo-logs\frontend.log</code> hold the
+              details.</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ===================== 8 ===================== -->
+  <h2><span class="num">8.</span> Demo-day checklist</h2>
+  <ul class="check">
+    <li>The <code>antik-member3</code> ZIP is extracted, not run from inside the ZIP</li>
+    <li><code>start-demo.cmd</code> has been tested once on that PC</li>
+    <li>Internet is available for the first run</li>
+    <li>MetaMask is unlocked</li>
+    <li>The Anvil Local network is added</li>
+    <li>Owner, Borrower and Coordinator accounts are imported</li>
+    <li>Three terminal windows are open</li>
+    <li>The browser is at <code>http://127.0.0.1:5173</code></li>
+    <li>The full flow has been rehearsed</li>
+    <li>The chain has been reset for a clean live start (optional)</li>
+  </ul>
+
+  <div class="callout">
+    <p>The safest pattern is: <strong>the flow runs once before the presentation,
+    the three windows stay open, then the flow is demonstrated live</strong>. If
+    anything goes wrong, all three windows are closed and
+    <code>start-demo.cmd</code> is double-clicked again — it rebuilds and redeploys
+    everything automatically.</p>
+  </div>
+
+  <!-- ===================== 9 ===================== -->
+  <h2><span class="num">9.</span> Quick reference</h2>
+
+  <table>
+    <thead><tr><th style="width:40%">Item</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>App</td><td><code>http://127.0.0.1:5173</code></td></tr>
+      <tr><td>Anvil RPC</td><td><code>http://127.0.0.1:8545</code></td></tr>
+      <tr><td>Chain ID</td><td><code>31337</code></td></tr>
+      <tr><td>Contract</td><td><code>0x5FbDB2315678afecb367f032d93F642f64180aa3</code></td></tr>
+      <tr><td>Backend health check</td><td><code>http://127.0.0.1:3000/api/health</code></td></tr>
+      <tr><td>Upload backend port</td><td><code>3000</code></td></tr>
+    </tbody>
+  </table>
+
+  <table>
+    <thead><tr><th style="width:22%">Role</th><th>Private key</th></tr></thead>
+    <tbody>
+      <tr><td>Owner</td><td><code>0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d</code></td></tr>
+      <tr><td>Borrower</td><td><code>0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a</code></td></tr>
+      <tr><td>Coordinator</td><td><code>0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Demo numbers.</strong> Rental fee <code>0.05</code> ETH, security
+     deposit <code>0.3</code> ETH, booking total <code>0.35</code> ETH. On
+     settlement the owner receives <code>0.049</code> ETH, the protocol keeps
+     <code>0.001</code> ETH (2%), and the borrower's <code>0.3</code> ETH deposit
+     is returned.</p>
+
+  <h3>Useful files</h3>
+  <table>
+    <thead><tr><th style="width:38%">File</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>start-demo.cmd</code></td><td>Double-click entry point for the whole demo</td></tr>
+      <tr><td><code>start-demo.ps1</code></td><td>The launcher script itself</td></tr>
+      <tr><td><code>README.md</code></td><td>Project overview, architecture, team</td></tr>
+      <tr><td><code>src/CampusEquipmentRental.sol</code></td><td>The escrow smart contract</td></tr>
+      <tr><td><code>test/</code></td><td>Foundry test suite (10 tests)</td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    Campus Equipment Rental · CSE 446 · Branch <code>antik-member3</code> ·
+    Demo Runbook v1.0
+  </footer>
+
+</div>
+</body>
+</html>
