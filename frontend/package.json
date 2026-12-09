@@ -8,6 +8,9 @@
     "build": "vite build",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "ethers": "^6.17.0"
+  },
   "devDependencies": {
     "@vitejs/devtools": "^0.8.3",
     "@vitejs/devtools-rolldown": "^0.8.3",

@@ -1,5 +1,12 @@
+import { IPFS_GATEWAY as CONFIGURED_IPFS_GATEWAY } from './web3/config.js';
 
-const API_URL = 'http://localhost:3000/api';
+const env = import.meta.env || {};
+
+const API_URL = (env.VITE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+
+const IPFS_GATEWAY = String(
+    env.VITE_IPFS_GATEWAY || CONFIGURED_IPFS_GATEWAY || 'https://gateway.pinata.cloud/ipfs/'
+).replace(/\/?$/, '/');
 
 export function validateFile(file) {
     if (!file) {
@@ -68,7 +75,7 @@ export function getIPFSUrl(cid) {
         return '';
     }
 
-    return `https://gateway.pinata.cloud/ipfs/${cid}`;
+    return `${IPFS_GATEWAY}${cid}`;
 }
 export async function getIPFSImageUrl(metadataCID) {
     if (!metadataCID) {

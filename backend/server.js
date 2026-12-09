@@ -2,15 +2,45 @@
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
 
+// Allow any local Vite dev server port (5173, 5174, ...) on localhost.
+const localOriginPattern = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+
 app.use(cors({
-    origin: 'http://localhost:5173'
+    origin: function (origin, callback) {
+        if (!origin || localOriginPattern.test(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error('Not allowed by CORS'));
+    }
 }));
 
 app.use(express.json());
+
+const uploadsDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+app.use('/uploads', express.static(uploadsDir));
+
+const extensionByMime = {
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'application/pdf': '.pdf'
+};
+
+function storeLocally(buffer, extension) {
+    const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 40);
+    const cid = `local-${hash}${extension}`;
+    fs.writeFileSync(path.join(uploadsDir, cid), buffer);
+    return cid;
+}
 
 const storage = multer.memoryStorage();
 
@@ -38,25 +68,28 @@ const upload = multer({
 app.get('/api/health', function (req, res) {
     res.json({
         success: true,
-        message: 'CampusRent backend is running'
+        message: 'CampusRent backend is running',
+        storage: process.env.PINATA_JWT ? 'pinata' : 'local'
     });
 });
 
 app.post('/api/upload-json', async function (req, res) {
     try {
-        if (!process.env.PINATA_JWT) {
-            return res.status(500).json({
-                success: false,
-                message: 'Pinata credentials are not configured'
-            });
-        }
-
         const metadata = req.body;
 
         if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
             return res.status(400).json({
                 success: false,
                 message: 'Invalid metadata'
+            });
+        }
+
+        if (!process.env.PINATA_JWT) {
+            const cid = storeLocally(Buffer.from(JSON.stringify(metadata)), '.json');
+
+            return res.json({
+                success: true,
+                cid: cid
             });
         }
 
@@ -110,9 +143,12 @@ app.post('/api/upload', upload.single('file'), async function (req, res) {
         }
 
         if (!process.env.PINATA_JWT) {
-            return res.status(500).json({
-                success: false,
-                message: 'Pinata credentials are not configured'
+            const extension = extensionByMime[req.file.mimetype] || '.bin';
+            const cid = storeLocally(req.file.buffer, extension);
+
+            return res.json({
+                success: true,
+                cid: cid
             });
         }
 
