@@ -1,9 +1,0 @@
-{
-  "name": "member3-web3-integration",
-  "version": "1.0.0",
-  "description": "Member 3: MetaMask and Ethers.js integration for CampusEquipmentRental (Sepolia)",
-  "type": "module",
-  "dependencies": {
-    "ethers": "^6.17.0"
-  }
-}

@@ -5,7 +5,10 @@ import {
     CHAIN_ID,
     CHAIN_ID_HEX,
     RPC_URL,
-    ETHERSCAN_TX_URL
+    NETWORK,
+    NETWORK_NAME,
+    ETHERSCAN_TX_URL,
+    EXPLORER_URL
 } from './config.js';
 
 let account = null;
@@ -38,27 +41,47 @@ export function sameAddress(firstAddress, secondAddress) {
 }
 
 export function txUrl(hash) {
+    if (!ETHERSCAN_TX_URL || !hash) {
+        return '';
+    }
+
     return ETHERSCAN_TX_URL + hash;
 }
 
-async function switchToSepolia() {
+export function explorerAddressUrl(address) {
+    if (!EXPLORER_URL || !address) {
+        return '';
+    }
+
+    return EXPLORER_URL + '/address/' + address;
+}
+
+function networkParams() {
+    const params = {
+        chainId: CHAIN_ID_HEX,
+        chainName: NETWORK_NAME,
+        nativeCurrency: NETWORK.nativeCurrency,
+        rpcUrls: [RPC_URL]
+    };
+
+    if (EXPLORER_URL) {
+        params.blockExplorerUrls = [EXPLORER_URL];
+    }
+
+    return params;
+}
+
+async function switchToConfiguredNetwork() {
     try {
         await window.ethereum.request({
             method: 'wallet_switchEthereumChain',
             params: [{ chainId: CHAIN_ID_HEX }]
         });
     } catch (error) {
-        // 4902 means Sepolia is not added in MetaMask yet
         if (error.code === 4902) {
             await window.ethereum.request({
                 method: 'wallet_addEthereumChain',
-                params: [{
-                    chainId: CHAIN_ID_HEX,
-                    chainName: 'Sepolia',
-                    nativeCurrency: { name: 'Sepolia ETH', symbol: 'ETH', decimals: 18 },
-                    rpcUrls: [RPC_URL],
-                    blockExplorerUrls: ['https://sepolia.etherscan.io']
-                }]
+                params: [networkParams()]
             });
         } else {
             throw error;
@@ -73,9 +96,8 @@ export async function connectWallet() {
 
     await window.ethereum.request({ method: 'eth_requestAccounts' });
 
-    await switchToSepolia();
+    await switchToConfiguredNetwork();
 
-    // provider is created after the network switch so it sees Sepolia
     const provider = new BrowserProvider(window.ethereum);
 
     signer = await provider.getSigner();
@@ -125,10 +147,13 @@ export function friendlyError(error) {
     }
 
     if (error.code === 'INSUFFICIENT_FUNDS') {
-        return 'Your wallet does not have enough Sepolia ETH for this transaction.';
+        return 'Your wallet does not have enough ETH for this transaction.';
     }
 
-    // the require(...) message from the smart contract
+    if (error.code === 4902) {
+        return 'The ' + NETWORK_NAME + ' network is not available in MetaMask.';
+    }
+
     if (error.reason) {
         return error.reason;
     }
