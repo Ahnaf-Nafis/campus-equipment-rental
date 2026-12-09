@@ -56,11 +56,8 @@ export const ETHERSCAN_TX_URL = NETWORK.txUrl;
 
 export const EXPLORER_URL = NETWORK.explorerUrl;
 
-// Local Anvil runs use the upload backend as the content gateway. Pinata is
-// only needed when a real Pinata JWT is configured for the backend.
-const defaultIpfsGateway = requestedNetwork === 'anvil'
-    ? 'http://localhost:3000/uploads/'
-    : 'https://gateway.pinata.cloud/ipfs/';
+// Every upload is pinned to Pinata, so all networks use the same gateway.
+const defaultIpfsGateway = 'https://gateway.pinata.cloud/ipfs/';
 
 export const IPFS_GATEWAY = env.VITE_IPFS_GATEWAY || defaultIpfsGateway;
 
