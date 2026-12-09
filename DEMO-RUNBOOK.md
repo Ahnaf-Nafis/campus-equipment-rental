@@ -4,7 +4,7 @@
 **Project:** Decentralized equipment rental and escrow DApp for university clubs
 **Repository:** https://github.com/Ahnaf-Nafis/campus-equipment-rental
 **Branch to download:** `antik-member3`
-**Document version:** 1.0
+**Document version:** 1.1
 
 ---
 
@@ -72,10 +72,14 @@ forge --version
 
 | Requirement | Notes |
 |---|---|
-| Node.js 18 or newer | Install the LTS version from https://nodejs.org |
+| Node.js 20.19+ or 22.12+ | Vite 8 needs it; the Node.js 22 LTS from https://nodejs.org is the safe choice |
 | Foundry (`anvil`, `forge`) | https://book.getfoundry.sh/getting-started/installation |
 | MetaMask | Browser extension (Chrome, Edge, Brave or Firefox) |
-| Internet, first run only | Used to download npm packages and the Solidity compiler |
+| Pinata account and JWT | Free account at https://app.pinata.cloud → *API Keys* → *New Key* with pinning permissions |
+| Internet | npm packages and the Solidity compiler on the first run, plus `api.pinata.cloud` and `gateway.pinata.cloud` for uploads and images |
+
+The Pinata JWT is the long line that starts with `eyJ`. The API Key and API
+Secret shown next to it are different values and are not used.
 
 When Foundry is installed but `anvil` is "not recognized", the launcher also
 looks in `%USERPROFILE%\.foundry\bin\anvil.exe`, so the start still works.
@@ -91,10 +95,18 @@ On the first run the launcher:
 1. installs the backend and frontend dependencies,
 2. starts Anvil on `http://127.0.0.1:8545`,
 3. compiles and deploys the smart contract,
-4. generates `frontend/.env.local` with the correct contract address,
-5. starts the upload backend on port 3000,
-6. starts the frontend on port 5173,
-7. opens the browser automatically.
+4. generates `frontend/.env.local` with the correct contract address and the
+   Pinata gateway,
+5. asks for the Pinata JWT with hidden input, checks it against Pinata, and
+   saves it to the git-ignored `backend/.env`,
+6. starts the upload backend on port 3000 and confirms
+   `/api/health` reports `"storage":"pinata"` and `"pinataAuthenticated":true`,
+7. starts the frontend on port 5173,
+8. opens the browser automatically.
+
+The key prompt appears once per PC. Later runs reuse the saved key and only ask
+again when Pinata rejects it. Three paste attempts are allowed; the full key is
+one line and ends with a signature segment.
 
 Three windows appear:
 
@@ -295,7 +307,10 @@ forge test
 | Port 8545 is used by another chain | The other blockchain tool is closed, then the launcher is rerun. |
 | "This wallet is not registered yet" | That account is registered first, or a registered account is selected. |
 | MetaMask says the site is not authorized | MetaMask → Connected Sites → the site is disconnected → the page is reloaded → the site is reconnected. |
-| Images do not appear | The backend window was closed; `start-demo.cmd` restarts it. |
+| Images do not appear | The backend window was closed; `start-demo.cmd` restarts it. `http://127.0.0.1:3000/api/health` also shows whether Pinata login still works. |
+| The launcher reports "Pinata rejected this key" | The key is wrong, expired, or has no pinning permission; a new key is created in Pinata → *API Keys*, and `start-demo.cmd` is rerun. |
+| The launcher cannot reach `api.pinata.cloud` | The network blocks Pinata; a mobile hotspot is used, or `backend/.env` is filled with a valid `PINATA_JWT` before the demo. |
+| The backend window closes immediately | `backend/.env` is missing or has the placeholder value; `start-demo.cmd` is rerun and the key is pasted again. |
 | Everything is empty after a restart | Anvil restarted, so the chain was reset; `start-demo.cmd` is rerun and the accounts are registered again. |
 | The app opens but stays blank | The frontend window and `.demo-logs\frontend.log` hold the details. |
 
@@ -305,7 +320,8 @@ forge test
 
 - [ ] The `antik-member3` ZIP is extracted, not run from inside the ZIP
 - [ ] `start-demo.cmd` has been tested once on that PC
-- [ ] Internet is available for the first run
+- [ ] The Pinata JWT is at hand (email draft or Pinata dashboard)
+- [ ] Internet reaches `api.pinata.cloud` and `gateway.pinata.cloud`
 - [ ] MetaMask is unlocked
 - [ ] The Anvil Local network is added
 - [ ] Owner, Borrower and Coordinator accounts are imported
@@ -331,6 +347,7 @@ rebuilds and redeploys everything automatically.
 | Contract | `0x5FbDB2315678afecb367f032d93F642f64180aa3` |
 | Backend health check | `http://127.0.0.1:3000/api/health` |
 | Upload backend port | `3000` |
+| Pinata gateway | `https://gateway.pinata.cloud/ipfs/` |
 
 | Role | Private key |
 |---|---|
@@ -348,6 +365,7 @@ rebuilds and redeploys everything automatically.
 |---|---|
 | `start-demo.cmd` | Double-click entry point for the whole demo |
 | `start-demo.ps1` | The launcher script itself |
+| `start-demo-pinata.ps1` | Pinata key prompt, validation and saving |
 | `README.md` | Project overview, architecture, team |
 | `src/CampusEquipmentRental.sol` | The escrow smart contract |
 | `test/` | Foundry test suite (10 tests) |

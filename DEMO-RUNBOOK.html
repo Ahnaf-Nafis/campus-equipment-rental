@@ -261,7 +261,7 @@
       <dt>Branch to download</dt>
       <dd><code>antik-member3</code> (the runnable branch)</dd>
       <dt>Document version</dt>
-      <dd>1.0</dd>
+      <dd>1.1</dd>
     </dl>
   </header>
 
@@ -348,14 +348,23 @@ forge --version</code></pre>
       <tr><th style="width:34%">Requirement</th><th>Notes</th></tr>
     </thead>
     <tbody>
-      <tr><td>Node.js 18 or newer</td><td>Install the LTS version from https://nodejs.org</td></tr>
+      <tr><td>Node.js 20.19+ or 22.12+</td>
+          <td>Vite 8 needs it; the Node.js 22 LTS from https://nodejs.org is the safe choice</td></tr>
       <tr><td>Foundry (<code>anvil</code>, <code>forge</code>)</td>
           <td>https://book.getfoundry.sh/getting-started/installation</td></tr>
       <tr><td>MetaMask</td><td>Browser extension (Chrome, Edge, Brave or Firefox)</td></tr>
-      <tr><td>Internet, first run only</td>
-          <td>Used to download npm packages and the Solidity compiler</td></tr>
+      <tr><td>Pinata account and JWT</td>
+          <td>Free account at https://app.pinata.cloud → <em>API Keys</em> →
+              <em>New Key</em> with pinning permissions</td></tr>
+      <tr><td>Internet</td>
+          <td>npm packages and the Solidity compiler on the first run, plus
+              <code>api.pinata.cloud</code> and <code>gateway.pinata.cloud</code>
+              for uploads and images</td></tr>
     </tbody>
   </table>
+
+  <p>The Pinata JWT is the long line that starts with <code>eyJ</code>. The API Key
+     and API Secret shown next to it are different values and are not used.</p>
 
   <p>When Foundry is installed but <code>anvil</code> is “not recognized”, the
      launcher also looks in <code>%USERPROFILE%\.foundry\bin\anvil.exe</code>,
@@ -371,11 +380,20 @@ forge --version</code></pre>
     <li>installs the backend and frontend dependencies,</li>
     <li>starts Anvil on <code>http://127.0.0.1:8545</code>,</li>
     <li>compiles and deploys the smart contract,</li>
-    <li>generates <code>frontend/.env.local</code> with the correct contract address,</li>
-    <li>starts the upload backend on port 3000,</li>
+    <li>generates <code>frontend/.env.local</code> with the correct contract
+        address and the Pinata gateway,</li>
+    <li>asks for the Pinata JWT with hidden input, checks it against Pinata, and
+        saves it to the git-ignored <code>backend/.env</code>,</li>
+    <li>starts the upload backend on port 3000 and confirms
+        <code>/api/health</code> reports <code>"storage":"pinata"</code> and
+        <code>"pinataAuthenticated":true</code>,</li>
     <li>starts the frontend on port 5173,</li>
     <li>opens the browser automatically.</li>
   </ol>
+
+  <p>The key prompt appears once per PC. Later runs reuse the saved key and only
+     ask again when Pinata rejects it. Three paste attempts are allowed; the full
+     key is one line and ends with a signature segment.</p>
 
   <p>Three windows appear:</p>
   <table>
@@ -628,7 +646,19 @@ forge --version</code></pre>
               reloaded → the site is reconnected.</td></tr>
       <tr><td>Images do not appear</td>
           <td>The backend window was closed; <code>start-demo.cmd</code> restarts
-              it.</td></tr>
+              it. <code>http://127.0.0.1:3000/api/health</code> also shows whether
+              Pinata login still works.</td></tr>
+      <tr><td>The launcher reports “Pinata rejected this key”</td>
+          <td>The key is wrong, expired, or has no pinning permission; a new key is
+              created in Pinata → <em>API Keys</em>, and
+              <code>start-demo.cmd</code> is rerun.</td></tr>
+      <tr><td>The launcher cannot reach <code>api.pinata.cloud</code></td>
+          <td>The network blocks Pinata; a mobile hotspot is used, or
+              <code>backend/.env</code> is filled with a valid
+              <code>PINATA_JWT</code> before the demo.</td></tr>
+      <tr><td>The backend window closes immediately</td>
+          <td><code>backend/.env</code> is missing or has the placeholder value;
+              <code>start-demo.cmd</code> is rerun and the key is pasted again.</td></tr>
       <tr><td>Everything is empty after a restart</td>
           <td>Anvil restarted, so the chain was reset; <code>start-demo.cmd</code>
               is rerun and the accounts are registered again.</td></tr>
@@ -643,7 +673,9 @@ forge --version</code></pre>
   <ul class="check">
     <li>The <code>antik-member3</code> ZIP is extracted, not run from inside the ZIP</li>
     <li><code>start-demo.cmd</code> has been tested once on that PC</li>
-    <li>Internet is available for the first run</li>
+    <li>The Pinata JWT is at hand (email draft or Pinata dashboard)</li>
+    <li>Internet reaches <code>api.pinata.cloud</code> and
+        <code>gateway.pinata.cloud</code></li>
     <li>MetaMask is unlocked</li>
     <li>The Anvil Local network is added</li>
     <li>Owner, Borrower and Coordinator accounts are imported</li>
@@ -673,6 +705,7 @@ forge --version</code></pre>
       <tr><td>Contract</td><td><code>0x5FbDB2315678afecb367f032d93F642f64180aa3</code></td></tr>
       <tr><td>Backend health check</td><td><code>http://127.0.0.1:3000/api/health</code></td></tr>
       <tr><td>Upload backend port</td><td><code>3000</code></td></tr>
+      <tr><td>Pinata gateway</td><td><code>https://gateway.pinata.cloud/ipfs/</code></td></tr>
     </tbody>
   </table>
 
@@ -697,6 +730,7 @@ forge --version</code></pre>
     <tbody>
       <tr><td><code>start-demo.cmd</code></td><td>Double-click entry point for the whole demo</td></tr>
       <tr><td><code>start-demo.ps1</code></td><td>The launcher script itself</td></tr>
+      <tr><td><code>start-demo-pinata.ps1</code></td><td>Pinata key prompt, validation and saving</td></tr>
       <tr><td><code>README.md</code></td><td>Project overview, architecture, team</td></tr>
       <tr><td><code>src/CampusEquipmentRental.sol</code></td><td>The escrow smart contract</td></tr>
       <tr><td><code>test/</code></td><td>Foundry test suite (10 tests)</td></tr>
@@ -705,7 +739,7 @@ forge --version</code></pre>
 
   <footer>
     Campus Equipment Rental · CSE 446 · Branch <code>antik-member3</code> ·
-    Demo Runbook v1.0
+    Demo Runbook v1.1
   </footer>
 
 </div>

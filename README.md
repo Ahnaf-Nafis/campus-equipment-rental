@@ -35,8 +35,8 @@ branches preserve the submissions exactly as they were handed in.
 ## Architecture
 
 ```
-Browser (Vite UI) ──upload──► Express backend ──► Pinata or local disk ──► CID
-        │                                                              │
+Browser (Vite UI) ──upload──► Express backend ──► Pinata ──► CID
+        │                                            │
         └──── Ethers.js v6 + MetaMask ──► CampusEquipmentRental.sol
                                               (CIDs + escrow)
         └──── HTTP event polling ────────► live chain notifications
@@ -44,9 +44,9 @@ Browser (Vite UI) ──upload──► Express backend ──► Pinata or loca
 
 - The settlement layer is `src/CampusEquipmentRental.sol` (Solidity ^0.8.20,
   Foundry).
-- The storage layer is the Express backend. With a `PINATA_JWT` it pins uploads
-  to Pinata; without one it stores files in `backend/uploads/` and serves them
-  locally, so the demo runs with no external account.
+- The storage layer is the Express backend. Every upload is pinned to Pinata,
+  and the returned CID is stored on-chain; the browser then loads the file
+  through the public Pinata gateway.
 - The Web3 layer lives in `frontend/src/js/web3/`.
 - Live updates come from `frontend/src/js/web3/events.js`, which polls contract
   events over HTTP, refreshes open dashboards, and raises toast notifications.
@@ -58,27 +58,42 @@ Browser (Vite UI) ──upload──► Express backend ──► Pinata or loca
 
 ### Prerequisites
 
-- Node.js 18 or newer (`node` and `npm` on PATH)
+- Node.js 20.19+ or 22.12+ (`node` and `npm` on PATH); the Node.js 22 LTS is
+  recommended
 - [Foundry](https://book.getfoundry.sh/getting-started/installation) (`forge` and
   `anvil` on PATH, or installed in `%USERPROFILE%\.foundry\bin`)
 - MetaMask browser extension
+- A free [Pinata](https://app.pinata.cloud) account and its JWT for the API
+  (Pinata → *API Keys* → *New Key*, with the `pinFileToIPFS` and
+  `pinJSONToIPFS` permissions)
+- Internet access to `api.pinata.cloud` and `gateway.pinata.cloud`
 
-No Pinata account is needed for the local demo.
+The JWT is the long line that starts with `eyJ`. The API Key and API Secret are
+different values and are not used by the app.
 
 ### One-command start
 
 1. The `antik-member3` branch is downloaded or cloned, and the folder is opened.
 2. `start-demo.cmd` is double-clicked.
+3. On the first run the launcher asks for the Pinata JWT. The paste is hidden,
+   the key is checked against Pinata, and it is saved only in the local
+   `backend/.env` file, which is git-ignored.
 
 The launcher:
 
-- checks Node.js and Foundry,
+- checks Node.js and Foundry, and stops with a clear message when either is
+  missing or too old,
 - runs `npm ci` in `backend/` and `frontend/` on the first run,
 - starts Anvil on `http://127.0.0.1:8545` when it is not already running,
 - deploys the contract on a fresh chain (or reuses the running one),
-- writes `frontend/.env.local` with the correct contract address,
-- starts the backend on port 3000 and the frontend on port 5173,
-- opens `http://localhost:5173`.
+- writes `frontend/.env.local` with the correct contract address and the Pinata
+  gateway,
+- validates or collects the Pinata key, then starts the backend on port 3000,
+- confirms `/api/health` reports `"storage":"pinata"` and a working Pinata login,
+- starts the frontend on port 5173 and opens it.
+
+A saved and valid key is reused silently on later runs. An expired or rejected
+key is prompted for again.
 
 The launcher is safe to run more than once: an existing Anvil node, backend and
 frontend are reused. The Anvil, backend and frontend windows stay open during the
@@ -101,6 +116,7 @@ forge script script/DeployCampusEquipmentRental.s.sol \
 # Terminal 3
 cd backend
 npm ci
+# backend/.env holds PINATA_JWT=eyJ... and is created from .env.example
 node server.js
 
 # Terminal 4
@@ -183,7 +199,7 @@ Each account starts with 10,000 test ETH.
 | `VITE_ANVIL_CHAIN_ID` | `31337` |
 | `VITE_ANVIL_CONTRACT_ADDRESS` | `0x5FbDB2315678afecb367f032d93F642f64180aa3` |
 | `VITE_API_URL` | `http://localhost:3000/api` |
-| `VITE_IPFS_GATEWAY` | `http://localhost:3000/uploads/` on Anvil, Pinata otherwise |
+| `VITE_IPFS_GATEWAY` | `https://gateway.pinata.cloud/ipfs/` |
 | `VITE_SEPOLIA_RPC_URL` | `https://ethereum-sepolia-rpc.publicnode.com` |
 | `VITE_SEPOLIA_CHAIN_ID` | `11155111` |
 | `VITE_SEPOLIA_CONTRACT_ADDRESS` | `0xD333f8635b5B644ACbB4e4f7D7b79f239B66dDEA` |
@@ -191,11 +207,21 @@ Each account starts with 10,000 test ETH.
 | `VITE_CHAIN_ID` | overrides the selected network |
 | `VITE_RPC_URL` | overrides the selected network |
 
-### Optional Pinata storage
+### Pinata storage (required)
 
-`PINATA_JWT` is set in `backend/.env` (copied from `backend/.env.example`) to pin
-uploads to IPFS. Without it, uploads are written to `backend/uploads/` and served
-at `http://localhost:3000/uploads/`, which is the default demo mode.
+All uploads are pinned to Pinata. The backend reads `PINATA_JWT` from
+`backend/.env` (copied from `backend/.env.example`) and refuses to start when the
+value is missing or still the placeholder. `start-demo.cmd` writes this file
+after validating the pasted key.
+
+`GET /api/health` confirms the setup and returns the storage mode:
+
+```json
+{ "success": true, "storage": "pinata", "pinataAuthenticated": true }
+```
+
+The CID returned by Pinata is what the contract stores, and the browser loads it
+from `https://gateway.pinata.cloud/ipfs/<cid>`. Nothing is written to local disk.
 
 ## Smart contract rules
 
@@ -246,7 +272,17 @@ All 10 contract tests pass.
 - **"MetaMask has not authorized this site."** MetaMask → Connected Sites →
   `localhost:5173` is disconnected, then the page is reloaded and reconnected.
 - **Images do not load.** The backend runs and
-  `http://localhost:3000/api/health` returns `"storage":"local"`.
+  `http://localhost:3000/api/health` shows `"storage":"pinata"` and
+  `"pinataAuthenticated":true`. The same check fails when the key is wrong, has
+  no pinning permission, or the PC cannot reach `api.pinata.cloud`.
+- **The backend exits at startup.** Its message says `PINATA_JWT is not set`.
+  `backend/.env` is missing or still holds the placeholder; `start-demo.cmd` is
+  rerun and the key is pasted again.
+- **"Pinata rejected this key" in the launcher.** The key is wrong, expired, or
+  lacks the pinning permissions; a new key is created in Pinata → *API Keys*.
+- **The launcher cannot reach Pinata.** The lab network blocks
+  `api.pinata.cloud`; a mobile hotspot or the campus proxy settings are used, or
+  a key is prefilled into `backend/.env` before the demo.
 - **An Anvil restart leaves everything empty.** A restart wipes local chain
   state. `start-demo.cmd` is rerun, the contract is redeployed, and the wallets
   are registered again.
