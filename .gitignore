@@ -1,8 +1,30 @@
-
 # Node dependencies
 node_modules/
+
+# Runtime uploads from the local (no Pinata) backend mode
+backend/uploads/
+
+# Launcher logs
+.demo-logs/
 
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
+
+# Foundry compiler and build output
+cache/
+out/
+
+# Local Anvil broadcast logs and dry runs
+/broadcast/*/31337/
+/broadcast/**/dry-run/
+
+# Logs and local tooling
+.logs/
+.ignore/
+docs/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
