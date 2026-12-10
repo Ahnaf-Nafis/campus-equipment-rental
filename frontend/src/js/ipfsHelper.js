@@ -75,9 +75,22 @@ export async function uploadJSON(metadata) {
 // so a fresh Linux machine can run the whole app offline.
 const LOCAL_CID_PATTERN = /^local-[a-f0-9]{64}$/;
 
-export function getIPFSUrl(cid) {
-    if (!cid) {
+export function getIPFSUrl(value) {
+    if (!value) {
         return '';
+    }
+
+    // Accept bare CIDs, ipfs:// CIDs and plain http(s) URLs. Listings created
+    // through the UI store a bare CID, but the deployment guide and manual
+    // seeding commonly use the ipfs:// form.
+    let cid = String(value).trim();
+
+    if (cid.startsWith('ipfs://')) {
+        cid = cid.slice('ipfs://'.length);
+    }
+
+    if (cid.startsWith('http://') || cid.startsWith('https://')) {
+        return cid;
     }
 
     if (LOCAL_CID_PATTERN.test(cid)) {

@@ -23,13 +23,21 @@ const ACTION_LABELS = {
 const REFRESHABLE_ROUTES = ['browse', 'dashboard', 'bookings'];
 
 let currentRoute = { name: 'home', params: {} };
+let routeToken = 0;
 let refreshTimer = null;
 
 function setRoute(name, params) {
+    routeToken += 1;
     currentRoute = {
         name: name,
         params: params || {}
     };
+
+    return routeToken;
+}
+
+function isCurrentRoute(token) {
+    return token === routeToken;
 }
 
 function scheduleRefresh() {
@@ -113,12 +121,16 @@ function bindNavbar() {
 function navbar() {
     const session = getSession();
 
+    const listButton = session.isCoordinator
+        ? ''
+        : '<button class="create-listing-nav-btn" id="nav-list-button">+ List Equipment</button>';
+
     const authButtons = session.address
         ? `
             <span class="status-label available" title="${escapeHtml(session.address)}">
                 ${escapeHtml(session.name || 'Connected')} · ${escapeHtml(chain.shortAddress(session.address))}
             </span>
-            <button class="create-listing-nav-btn" id="nav-list-button">+ List Equipment</button>
+            ${listButton}
             <button class="login-btn" id="nav-dashboard-button">My Dashboard</button>
             <button class="register-btn" id="nav-logout-button">Disconnect</button>
         `
@@ -199,7 +211,7 @@ async function ensureWallet(options) {
     // still needs the booking dashboard to resolve disputes and claim fees.
     let isCoordinator = false;
 
-    if (!profile.isRegistered && (allowCoordinator || !requireProfile)) {
+    if (!profile.isRegistered) {
         try {
             isCoordinator = sameAddress(address, await chain.fetchCoordinator());
         } catch (error) {
@@ -213,7 +225,8 @@ async function ensureWallet(options) {
         address: address,
         name: displayName,
         avatarCID: profile.ipfsAvatarCID,
-        isRegistered: profile.isRegistered
+        isRegistered: profile.isRegistered,
+        isCoordinator: isCoordinator
     });
 
     if (requireProfile && !profile.isRegistered && !isCoordinator) {
@@ -484,7 +497,7 @@ function listingCard(item) {
 }
 
 export async function showBrowsePage() {
-    setRoute('browse');
+    const token = setRoute('browse');
 
     setPage(
         navbar() + `
@@ -532,6 +545,10 @@ export async function showBrowsePage() {
     try {
         equipment = await loadListingsFromChain();
     } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
+
         const grid = document.querySelector('#browse-grid');
 
         if (grid) {
@@ -542,25 +559,45 @@ export async function showBrowsePage() {
         return;
     }
 
+    // A refresh or a navigation may have replaced this page while the listings
+    // were loading. Never touch the new page's DOM in that case.
+    if (!isCurrentRoute(token)) {
+        return;
+    }
+
     const categories = Array.from(new Set(equipment.map(function (item) {
         return item.category;
     }).filter(Boolean))).sort();
 
     const categorySelect = document.querySelector('#category-filter');
+    const grid = document.querySelector('#browse-grid');
+
+    if (!categorySelect || !grid) {
+        return;
+    }
+
     categorySelect.innerHTML = '<option value="All">All Categories</option>' +
         categories.map(function (category) {
             return '<option value="' + escapeHtml(category) + '">' + escapeHtml(category) + '</option>';
         }).join('');
 
     function displayItems(items) {
-        const grid = document.querySelector('#browse-grid');
-
-        if (!items.length) {
-            grid.innerHTML = '<p>No equipment matches the current filters.</p>';
+        if (!isCurrentRoute(token)) {
             return;
         }
 
-        grid.innerHTML = items.map(listingCard).join('');
+        const currentGrid = document.querySelector('#browse-grid');
+
+        if (!currentGrid) {
+            return;
+        }
+
+        if (!items.length) {
+            currentGrid.innerHTML = '<p>No equipment matches the current filters.</p>';
+            return;
+        }
+
+        currentGrid.innerHTML = items.map(listingCard).join('');
     }
 
     function filterEquipment() {
@@ -779,6 +816,12 @@ export async function showCreateListingPage() {
         return;
     }
 
+    if (wallet.profile.isCoordinator) {
+        alert('The coordinator account cannot create listings.');
+        showDashboardPage();
+        return;
+    }
+
     setRoute('create');
 
     setPage(
@@ -929,7 +972,7 @@ export async function showDashboardPage() {
         return;
     }
 
-    setRoute('dashboard');
+    const token = setRoute('dashboard');
 
     setPage(
         navbar() + `
@@ -962,6 +1005,10 @@ export async function showDashboardPage() {
         coordinator = results[2];
         balance = results[3];
     } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
+
         setPage(
             navbar() + `
             <div class="dashboard-page">
@@ -974,6 +1021,10 @@ export async function showDashboardPage() {
         );
 
         bindNavbar();
+        return;
+    }
+
+    if (!isCurrentRoute(token)) {
         return;
     }
 
@@ -1169,7 +1220,7 @@ export async function showBookingDashboardPage() {
         return;
     }
 
-    setRoute('bookings');
+    const token = setRoute('bookings');
 
     setPage(
         navbar() + `
@@ -1199,6 +1250,10 @@ export async function showBookingDashboardPage() {
         coordinator = results[1];
         balance = results[2];
     } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
+
         setPage(
             navbar() + `
             <div class="booking-dashboard-page">
@@ -1211,6 +1266,10 @@ export async function showBookingDashboardPage() {
         );
 
         bindNavbar();
+        return;
+    }
+
+    if (!isCurrentRoute(token)) {
         return;
     }
 

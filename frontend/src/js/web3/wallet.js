@@ -165,8 +165,16 @@ export async function getSignerContract() {
 
     const provider = new BrowserProvider(window.ethereum);
 
-    signer = await provider.getSigner(account || undefined);
-    account = await signer.getAddress();
+    try {
+        signer = await provider.getSigner(account || undefined);
+        account = await signer.getAddress();
+    } catch (error) {
+        // The cached account is no longer authorized (for example after the
+        // user revoked the site permission). Reconnect to the current account.
+        await connectWallet();
+
+        signer = await provider.getSigner(account);
+    }
 
     return new Contract(CONTRACT_ADDRESS, abi, signer);
 }

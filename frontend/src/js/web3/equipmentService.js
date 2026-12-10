@@ -29,6 +29,7 @@ export async function loadMetadata(cid) {
     }
 
     let metadata = {};
+    let loaded = false;
 
     try {
         const response = await fetch(getIPFSUrl(cid));
@@ -37,12 +38,21 @@ export async function loadMetadata(cid) {
             throw new Error('IPFS gateway returned ' + response.status);
         }
 
-        metadata = await response.json();
+        const parsed = await response.json();
+
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            metadata = parsed;
+            loaded = true;
+        }
     } catch (error) {
         console.warn('Could not load IPFS metadata for ' + cid, error);
     }
 
-    metadataCache.set(cid, metadata);
+    // Do not cache failures: a gateway can be slow or briefly unavailable, and
+    // caching an empty object would permanently hide the listing name/image.
+    if (loaded) {
+        metadataCache.set(cid, metadata);
+    }
 
     return metadata;
 }
