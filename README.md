@@ -7,22 +7,23 @@ funds through pull-payment. Equipment photos, avatars, return proofs and dispute
 evidence pass through the upload backend, and only their content IDs are stored
 on-chain.
 
-The `antik-member3` branch carries the assembled, runnable application: Member 1's
+The `ahnaf-linux` branch carries the assembled, runnable application: Member 1's
 smart contract, Member 2's frontend and upload backend, and Member 3's Web3
 integration.
 
 ## Branches
 
-The repository keeps exactly three branches:
+The repository keeps the member branches plus the assembled Linux submission:
 
 | Branch | Contents |
 |---|---|
 | `main-Branch-Ahnaf-Nafis-21101230-Member-2` (default) | Member 2's original frontend/backend work, unchanged |
 | `moumita-member1-smart-contract` | Member 1's original smart contract work, unchanged |
 | `antik-member3` | Complete assembled app with the missing integration, fixes and run scripts |
+| `ahnaf-linux` | `antik-member3` plus the native Linux launcher, offline storage fallback, guard/custom-error hardening and the full end-to-end test suite |
 
-The full project runs from the `antik-member3` branch (or its ZIP). The other two
-branches preserve the submissions exactly as they were handed in.
+The full project runs from `ahnaf-linux` (or its ZIP). The member branches
+preserve the original submissions exactly as they were handed in.
 
 ## Team
 
@@ -306,6 +307,10 @@ Booking:  Booked ──confirmPickup──► InUse ──reportReturn──► 
   later "add evidence" call.
 - `claimFunds()` is pull-payment: balances are credited first and claimed
   manually.
+- Guards combine two modifiers (`onlyCoordinator`, `onlyRegisteredUser`) with
+  custom errors (`NotCoordinator`, `CoordinatorCannotBeUser`, `AlreadyRegistered`,
+  `NotRegisteredUser`, `IncorrectPayment`) and descriptive revert strings. The
+  frontend decodes both forms into readable messages.
 
 ## Tests
 
@@ -316,7 +321,10 @@ forge build --sizes
 forge test -vvv
 ```
 
-All 10 contract tests pass.
+All 19 contract tests pass: the 10 lifecycle/settlement paths plus 9 guard tests
+that prove the exact-payment revert and the unauthorized-call rejections
+(wrong payment amount, owner booking own listing, double booking, and non-owner /
+non-borrower / non-coordinator actions).
 
 ## Troubleshooting
 

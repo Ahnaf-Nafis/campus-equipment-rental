@@ -58,6 +58,20 @@ contract CampusEquipmentRental {
     }
 
     // =============================================================
+    // CUSTOM ERRORS
+    // =============================================================
+
+    error NotCoordinator(address caller);
+
+    error CoordinatorCannotBeUser();
+
+    error AlreadyRegistered(address user);
+
+    error NotRegisteredUser(address user);
+
+    error IncorrectPayment(uint256 expected, uint256 received);
+
+    // =============================================================
     // STATE VARIABLES
     // =============================================================
 
@@ -115,13 +129,41 @@ contract CampusEquipmentRental {
     }
 
     // =============================================================
+    // MODIFIERS
+    // =============================================================
+
+    modifier onlyCoordinator() {
+        if (msg.sender != coordinator) {
+            revert NotCoordinator(msg.sender);
+        }
+
+        _;
+    }
+
+    modifier onlyRegisteredUser() {
+        if (msg.sender == coordinator) {
+            revert CoordinatorCannotBeUser();
+        }
+
+        if (!users[msg.sender].isRegistered) {
+            revert NotRegisteredUser(msg.sender);
+        }
+
+        _;
+    }
+
+    // =============================================================
     // USER REGISTRATION
     // =============================================================
 
     function registerUser(string calldata name, string calldata ipfsAvatarCID) external {
-        require(msg.sender != coordinator, "Coordinator cannot register");
+        if (msg.sender == coordinator) {
+            revert CoordinatorCannotBeUser();
+        }
 
-        require(!users[msg.sender].isRegistered, "User already registered");
+        if (users[msg.sender].isRegistered) {
+            revert AlreadyRegistered(msg.sender);
+        }
 
         require(bytes(name).length > 0, "Name cannot be empty");
 
@@ -136,11 +178,10 @@ contract CampusEquipmentRental {
     // CREATE EQUIPMENT LISTING
     // =============================================================
 
-    function createListing(uint256 rentalFee, uint256 deposit, string calldata ipfsDetailsCID) external {
-        require(msg.sender != coordinator, "Coordinator cannot create listings");
-
-        require(users[msg.sender].isRegistered, "User is not registered");
-
+    function createListing(uint256 rentalFee, uint256 deposit, string calldata ipfsDetailsCID)
+        external
+        onlyRegisteredUser
+    {
         require(rentalFee > 0, "Rental fee must be greater than zero");
 
         require(deposit > 0, "Deposit must be greater than zero");
@@ -168,11 +209,11 @@ contract CampusEquipmentRental {
     // BOOK EQUIPMENT AND LOCK ESCROW PAYMENT
     // =============================================================
 
-    function bookListing(uint256 listingId, uint256 pickupDeadline, uint256 returnDeadline) external payable {
-        require(msg.sender != coordinator, "Coordinator cannot book equipment");
-
-        require(users[msg.sender].isRegistered, "User is not registered");
-
+    function bookListing(uint256 listingId, uint256 pickupDeadline, uint256 returnDeadline)
+        external
+        payable
+        onlyRegisteredUser
+    {
         require(listingId > 0 && listingId <= listingCount, "Invalid listing ID");
 
         Listing storage listing = listings[listingId];
@@ -187,7 +228,9 @@ contract CampusEquipmentRental {
 
         uint256 requiredPayment = listing.rentalFee + listing.deposit;
 
-        require(msg.value == requiredPayment, "Incorrect payment amount");
+        if (msg.value != requiredPayment) {
+            revert IncorrectPayment(requiredPayment, msg.value);
+        }
 
         bookingCount++;
 
@@ -412,9 +455,7 @@ contract CampusEquipmentRental {
     // RESOLVE DISPUTE
     // =============================================================
 
-    function resolveDispute(uint256 bookingId, uint256 ownerDepositAward) external {
-        require(msg.sender == coordinator, "Only coordinator can resolve disputes");
-
+    function resolveDispute(uint256 bookingId, uint256 ownerDepositAward) external onlyCoordinator {
         require(bookingId > 0 && bookingId <= bookingCount, "Invalid booking ID");
 
         Booking storage booking = bookings[bookingId];

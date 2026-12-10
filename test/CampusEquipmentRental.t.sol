@@ -291,4 +291,110 @@ contract CampusEquipmentRentalTest is Test {
 
         assertEq(rental.getWithdrawableBalance(borrower), 0);
     }
+
+    // ---------------------------------------------------------
+    // GUARD / REJECTION TESTS (Checkpoint 2 & 4 proof)
+    // ---------------------------------------------------------
+
+    function testRevertWrongPaymentTooLow() public {
+        _createListing();
+
+        vm.prank(borrower);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CampusEquipmentRental.IncorrectPayment.selector, rentalFee + deposit, rentalFee + deposit - 1
+            )
+        );
+        rental.bookListing{value: rentalFee + deposit - 1}(1, block.timestamp + 1 days, block.timestamp + 2 days);
+    }
+
+    function testRevertWrongPaymentTooHigh() public {
+        _createListing();
+
+        vm.prank(borrower);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CampusEquipmentRental.IncorrectPayment.selector, rentalFee + deposit, rentalFee + deposit + 1
+            )
+        );
+        rental.bookListing{value: rentalFee + deposit + 1}(1, block.timestamp + 1 days, block.timestamp + 2 days);
+    }
+
+    function testRevertCoordinatorCannotRegister() public {
+        vm.expectRevert(abi.encodeWithSelector(CampusEquipmentRental.CoordinatorCannotBeUser.selector));
+        rental.registerUser("Coordinator", "coordinatorAvatarCID");
+    }
+
+    function testRevertUnregisteredUserCannotList() public {
+        address stranger = makeAddr("stranger");
+
+        vm.prank(stranger);
+        vm.expectRevert(
+            abi.encodeWithSelector(CampusEquipmentRental.NotRegisteredUser.selector, stranger)
+        );
+        rental.createListing(rentalFee, deposit, "equipmentDetailsCID");
+    }
+
+    function testRevertOwnerCannotBookOwnListing() public {
+        _createListing();
+
+        vm.prank(owner);
+        vm.expectRevert(bytes("Owner cannot book own listing"));
+        rental.bookListing{value: rentalFee + deposit}(1, block.timestamp + 1 days, block.timestamp + 2 days);
+    }
+
+    function testRevertListingCannotBeDoubleBooked() public {
+        _createBooking();
+
+        address secondBorrower = makeAddr("secondBorrower");
+        vm.deal(secondBorrower, 10 ether);
+
+        vm.prank(secondBorrower);
+        rental.registerUser("Second Borrower", "secondBorrowerAvatarCID");
+
+        vm.prank(secondBorrower);
+        vm.expectRevert(bytes("Listing is not available"));
+        rental.bookListing{value: rentalFee + deposit}(1, block.timestamp + 1 days, block.timestamp + 2 days);
+    }
+
+    function testRevertOnlyBorrowerCanConfirmPickup() public {
+        _createBooking();
+
+        vm.prank(owner);
+        vm.expectRevert(bytes("Only borrower can confirm pickup"));
+        rental.confirmPickup(1);
+    }
+
+    function testRevertOnlyOwnerCanApproveReturn() public {
+        _createBooking();
+
+        vm.prank(borrower);
+        rental.confirmPickup(1);
+
+        vm.prank(borrower);
+        rental.reportReturn(1, "returnProofCID");
+
+        vm.prank(borrower);
+        vm.expectRevert(bytes("Only owner can approve return"));
+        rental.approveReturn(1);
+    }
+
+    function testRevertOnlyCoordinatorCanResolveDispute() public {
+        _createBooking();
+
+        vm.prank(borrower);
+        rental.confirmPickup(1);
+
+        vm.prank(borrower);
+        rental.reportReturn(1, "returnProofCID");
+
+        vm.prank(borrower);
+        rental.openDispute(1, "evidenceCID");
+
+        vm.prank(borrower);
+        vm.expectRevert(
+            abi.encodeWithSelector(CampusEquipmentRental.NotCoordinator.selector, borrower)
+        );
+        rental.resolveDispute(1, 0);
+    }
 }

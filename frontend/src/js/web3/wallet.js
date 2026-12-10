@@ -1,4 +1,4 @@
-import { BrowserProvider, JsonRpcProvider, Contract, Interface } from 'ethers';
+import { BrowserProvider, JsonRpcProvider, Contract, Interface, formatEther } from 'ethers';
 import abi from './CampusEquipmentRental.abi.json';
 import { clearSession } from '../session.js';
 import {
@@ -189,6 +189,39 @@ export function getReadContract() {
     return readOnlyContract;
 }
 
+const CUSTOM_ERROR_MESSAGES = {
+    NotCoordinator: function () {
+        return 'Only the coordinator can perform this action.';
+    },
+    CoordinatorCannotBeUser: function () {
+        return 'The coordinator wallet cannot register, list or book equipment.';
+    },
+    AlreadyRegistered: function () {
+        return 'This wallet is already registered.';
+    },
+    NotRegisteredUser: function () {
+        return 'This wallet is not registered yet.';
+    },
+    IncorrectPayment: function (expected, received) {
+        return 'Payment must be exactly ' + formatEther(expected) + ' ETH, but ' +
+            formatEther(received) + ' ETH was sent.';
+    }
+};
+
+function describeCustomError(name, args) {
+    const build = CUSTOM_ERROR_MESSAGES[name];
+
+    if (!build) {
+        return null;
+    }
+
+    try {
+        return build.apply(null, args || []);
+    } catch (error) {
+        return null;
+    }
+}
+
 export function friendlyError(error) {
     if (!error) {
         return 'Unknown error.';
@@ -214,6 +247,15 @@ export function friendlyError(error) {
         return 'MetaMask has not authorized this site/account. Open MetaMask > Connected sites, disconnect localhost:5173, reload, then reconnect with Account 1.';
     }
 
+    // Ethers v6 exposes decoded custom errors under error.revert.
+    if (error.revert && error.revert.name && error.revert.name !== 'Error') {
+        const message = describeCustomError(error.revert.name, error.revert.args);
+
+        if (message) {
+            return message;
+        }
+    }
+
     if (error.reason) {
         return error.reason;
     }
@@ -227,6 +269,14 @@ export function friendlyError(error) {
     if (typeof revertData === 'string' && revertData !== '0x') {
         try {
             const parsed = new Interface(abi).parseError(revertData);
+
+            if (parsed && parsed.name && parsed.name !== 'Error') {
+                const message = describeCustomError(parsed.name, parsed.args);
+
+                if (message) {
+                    return message;
+                }
+            }
 
             if (parsed && parsed.args && parsed.args[0]) {
                 return parsed.args[0];

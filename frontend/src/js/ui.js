@@ -689,7 +689,7 @@ export function showEquipmentDetails(item) {
                     type="datetime-local"
                     id="return-deadline"
                     value="${toDateTimeLocal(defaultReturn)}"
-                    min="${toDateTimeLocal(defaultPickup)}"
+                    min="${toDateTimeLocal(now)}"
                     required
                 >
 
@@ -762,6 +762,30 @@ export function showEquipmentDetails(item) {
     const bookingForm = document.querySelector('#booking-form');
 
     if (bookingForm) {
+        const pickupInput = document.querySelector('#pickup-deadline');
+        const returnInput = document.querySelector('#return-deadline');
+
+        function syncReturnMinimum() {
+            if (!pickupInput || !returnInput || !pickupInput.value) {
+                return;
+            }
+
+            // The return deadline must stay after the chosen pickup, not after
+            // the page-load default pickup.
+            returnInput.min = pickupInput.value;
+
+            if (returnInput.value && returnInput.value <= pickupInput.value) {
+                const bumped = new Date(new Date(pickupInput.value).getTime() + 60 * 60 * 1000);
+                returnInput.value = toDateTimeLocal(bumped);
+            }
+        }
+
+        if (pickupInput) {
+            pickupInput.addEventListener('input', syncReturnMinimum);
+            pickupInput.addEventListener('change', syncReturnMinimum);
+            syncReturnMinimum();
+        }
+
         bookingForm.addEventListener('submit', async function (event) {
             event.preventDefault();
 
