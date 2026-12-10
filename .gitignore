@@ -1,6 +1,9 @@
 # Node dependencies
 node_modules/
 
+# Local uploads written by the backend when PINATA_JWT is not configured
+backend/storage/
+
 # Launcher logs
 .demo-logs/
 

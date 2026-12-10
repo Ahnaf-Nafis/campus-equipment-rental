@@ -44,12 +44,61 @@ Browser (Vite UI) ──upload──► Express backend ──► Pinata ──�
 
 - The settlement layer is `src/CampusEquipmentRental.sol` (Solidity ^0.8.20,
   Foundry).
-- The storage layer is the Express backend. Every upload is pinned to Pinata,
-  and the returned CID is stored on-chain; the browser then loads the file
-  through the public Pinata gateway.
+- The storage layer is the Express backend. Uploads are pinned to Pinata when a
+  JWT is configured, otherwise stored on local disk; only the returned content
+  ID is stored on-chain, and the browser loads the file through the gateway or
+  the backend.
 - The Web3 layer lives in `frontend/src/js/web3/`.
 - Live updates come from `frontend/src/js/web3/events.js`, which polls contract
   events over HTTP, refreshes open dashboards, and raises toast notifications.
+
+## Running the app on Linux
+
+This branch (`ahnaf-linux`) adds a native Linux launcher and an offline storage
+fallback, so no PowerShell or `.cmd` files are needed.
+
+### One-command start
+
+```bash
+./start-demo.sh
+```
+
+On first run the script:
+
+- checks for Node.js and Foundry (and prints install hints if they are missing),
+- runs `npm ci` in `backend/` and `frontend/` when `node_modules` is absent,
+- starts Anvil on `http://127.0.0.1:8545`,
+- deploys the contract and writes `frontend/.env.local`,
+- creates `backend/.env` and starts the backend on port 3000,
+- starts Vite on `http://localhost:5173`.
+
+Press Ctrl+C to stop the services the script started. `KEEP_RUNNING=1
+./start-demo.sh` leaves them running (for that case, stop them later with
+`./stop-demo.sh`). Logs are written to `.demo-logs/`.
+
+### Tooling without sudo (Ubuntu, x86_64 or arm64)
+
+```bash
+# Node.js 22 LTS (use the linux-arm64 build on ARM laptops)
+curl -fsSL -o /tmp/node.tar.xz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz
+mkdir -p ~/.local/node && tar -xJf /tmp/node.tar.xz -C ~/.local/node --strip-components=1
+export PATH="$HOME/.local/node/bin:$PATH"
+
+# Foundry
+curl -fsSL https://foundry.paradigm.xyz | bash
+export PATH="$HOME/.foundry/bin:$PATH"
+foundryup
+```
+
+Add those two `export PATH` lines to `~/.bashrc` to keep them across terminals.
+
+### Storage without Pinata
+
+If `PINATA_JWT` is empty or still the placeholder, the backend stores uploads in
+`backend/storage/` (git-ignored) and serves them from `/api/file/<cid>`. Those
+content IDs are prefixed with `local-`, and the frontend resolves them
+automatically. Add a real `PINATA_JWT` to `backend/.env` to switch back to
+Pinata/IPFS.
 
 ## Running the app on a new PC (Windows)
 
@@ -207,17 +256,25 @@ Each account starts with 10,000 test ETH.
 | `VITE_CHAIN_ID` | overrides the selected network |
 | `VITE_RPC_URL` | overrides the selected network |
 
-### Pinata storage (required)
+### Pinata storage (optional)
 
-All uploads are pinned to Pinata. The backend reads `PINATA_JWT` from
-`backend/.env` (copied from `backend/.env.example`) and refuses to start when the
-value is missing or still the placeholder. `start-demo.cmd` writes this file
-after validating the pasted key.
+With a real `PINATA_JWT` in `backend/.env` (copied from
+`backend/.env.example`), all uploads are pinned to Pinata. On Windows,
+`start-demo.cmd` writes this file after validating the pasted key.
 
-`GET /api/health` confirms the setup and returns the storage mode:
+When the key is missing or still the placeholder, the backend starts in local
+storage mode instead: uploads are written to `backend/storage/` (git-ignored)
+and served from `/api/file/<cid>` with `local-` CIDs. This lets the app run
+fully offline on Linux.
+
+`GET /api/health` confirms the storage mode:
 
 ```json
 { "success": true, "storage": "pinata", "pinataAuthenticated": true }
+```
+
+```json
+{ "success": true, "storage": "local", "pinataAuthenticated": false }
 ```
 
 The CID returned by Pinata is what the contract stores, and the browser loads it
@@ -275,9 +332,9 @@ All 10 contract tests pass.
   `http://localhost:3000/api/health` shows `"storage":"pinata"` and
   `"pinataAuthenticated":true`. The same check fails when the key is wrong, has
   no pinning permission, or the PC cannot reach `api.pinata.cloud`.
-- **The backend exits at startup.** Its message says `PINATA_JWT is not set`.
-  `backend/.env` is missing or still holds the placeholder; `start-demo.cmd` is
-  rerun and the key is pasted again.
+- **Uploads land in `backend/storage/` instead of Pinata.** `PINATA_JWT` is
+  empty or still the placeholder; this is the expected offline mode. Add a real
+  key to `backend/.env` to use Pinata/IPFS.
 - **"Pinata rejected this key" in the launcher.** The key is wrong, expired, or
   lacks the pinning permissions; a new key is created in Pinata → *API Keys*.
 - **The launcher cannot reach Pinata.** The lab network blocks

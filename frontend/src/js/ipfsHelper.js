@@ -70,9 +70,18 @@ export async function uploadJSON(metadata) {
     return result.cid;
 }
 
+// Uploads made without a Pinata JWT are stored by the backend and get a
+// "local-" CID. Those are served from the backend instead of an IPFS gateway,
+// so a fresh Linux machine can run the whole app offline.
+const LOCAL_CID_PATTERN = /^local-[a-f0-9]{64}$/;
+
 export function getIPFSUrl(cid) {
     if (!cid) {
         return '';
+    }
+
+    if (LOCAL_CID_PATTERN.test(cid)) {
+        return `${API_URL}/file/${cid}`;
     }
 
     return `${IPFS_GATEWAY}${cid}`;
