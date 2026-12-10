@@ -1,5 +1,6 @@
 import { BrowserProvider, JsonRpcProvider, Contract, Interface } from 'ethers';
 import abi from './CampusEquipmentRental.abi.json';
+import { clearSession } from '../session.js';
 import {
     CONTRACT_ADDRESS,
     CHAIN_ID,
@@ -94,20 +95,34 @@ export async function connectWallet() {
         throw new Error('MetaMask was not found. Please install the MetaMask extension.');
     }
 
-    await window.ethereum.request({ method: 'eth_requestAccounts' });
+    const requestedAccounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    const requestedAccount = Array.isArray(requestedAccounts) ? requestedAccounts[0] : null;
 
     await switchToConfiguredNetwork();
 
     const provider = new BrowserProvider(window.ethereum);
 
-    signer = await provider.getSigner();
+    // Pass the account MetaMask just returned explicitly. Calling getSigner()
+    // with no argument resolves to eth_accounts[0], which can stay pinned to
+    // the first authorized account after the user switches in MetaMask.
+    signer = await provider.getSigner(requestedAccount || undefined);
 
     account = await signer.getAddress();
 
     if (!listenersAdded) {
         listenersAdded = true;
 
-        window.ethereum.on('accountsChanged', function () {
+        window.ethereum.on('accountsChanged', function (accounts) {
+            const nextAccount = Array.isArray(accounts) ? accounts[0] : null;
+
+            // A different MetaMask account is now selected: drop the cached
+            // profile so the UI does not keep showing the previous account.
+            if (!nextAccount || !sameAddress(nextAccount, account)) {
+                account = null;
+                signer = null;
+                clearSession();
+            }
+
             window.location.reload();
         });
 
@@ -119,6 +134,28 @@ export async function connectWallet() {
     return account;
 }
 
+// Actually disconnect from the dapp. Clearing the app session alone leaves the
+// site authorized in MetaMask, so the next eth_requestAccounts call returns the
+// originally connected account even after the user selects a different one.
+export async function disconnectWallet() {
+    if (!hasWallet()) {
+        return;
+    }
+
+    try {
+        await window.ethereum.request({
+            method: 'wallet_revokePermissions',
+            params: [{ eth_accounts: {} }]
+        });
+    } catch (error) {
+        // Older MetaMask versions do not implement wallet_revokePermissions.
+        console.warn('MetaMask permission revoke is not supported:', error);
+    }
+
+    account = null;
+    signer = null;
+}
+
 export async function getSignerContract() {
     if (!hasWallet()) {
         throw new Error('MetaMask was not found. Please install the MetaMask extension.');
@@ -128,7 +165,7 @@ export async function getSignerContract() {
 
     const provider = new BrowserProvider(window.ethereum);
 
-    signer = await provider.getSigner();
+    signer = await provider.getSigner(account || undefined);
     account = await signer.getAddress();
 
     return new Contract(CONTRACT_ADDRESS, abi, signer);

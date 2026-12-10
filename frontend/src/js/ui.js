@@ -101,7 +101,10 @@ function bindNavbar() {
     bind('nav-register-button', showRegisterPage);
     bind('nav-dashboard-button', showDashboardPage);
     bind('nav-list-button', showCreateListingPage);
-    bind('nav-logout-button', function () {
+    bind('nav-logout-button', async function () {
+        // Revoke the MetaMask site permission as well; otherwise the next
+        // login keeps using the first account the site was connected with.
+        await chain.disconnectWallet();
         clearSession();
         showHomePage();
     });
@@ -407,6 +410,11 @@ export function showLoginPage() {
                 <p class="auth-subtitle">
                     The smart contract has no passwords. Connect the wallet
                     you registered with to log in.
+                </p>
+
+                <p class="auth-subtitle">
+                    To use a different MetaMask account: click Disconnect,
+                    switch the account in MetaMask, then click Login again.
                 </p>
 
                 ${session.address ? '<p class="auth-subtitle">Currently connected: ' +
