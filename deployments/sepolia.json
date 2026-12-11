@@ -1,0 +1,12 @@
+{
+  "contractName": "CampusEquipmentRental",
+  "network": "Sepolia",
+  "chainId": 11155111,
+  "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com",
+  "contractAddress": "0xD333f8635b5B644ACbB4e4f7D7b79f239B66dDEA",
+  "deploymentTransaction": "0xd5eb15404164d0464f2632a377187a9d3fcf6b7343070d0337a6cfbb241343ba",
+  "deploymentBlock": 12277508,
+  "coordinator": "0xb40306e69Dfe72be1df7De8baE32f2582b186A08",
+  "abiPath": "abi/CampusEquipmentRental.json",
+  "deploymentType": "Public testnet deployment"
+}

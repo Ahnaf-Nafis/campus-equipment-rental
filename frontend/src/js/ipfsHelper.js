@@ -1,5 +1,12 @@
+import { IPFS_GATEWAY as CONFIGURED_IPFS_GATEWAY } from './web3/config.js';
 
-const API_URL = 'http://localhost:3000/api';
+const env = import.meta.env || {};
+
+const API_URL = (env.VITE_API_URL || 'http://localhost:3000/api').replace(/\/$/, '');
+
+const IPFS_GATEWAY = String(
+    env.VITE_IPFS_GATEWAY || CONFIGURED_IPFS_GATEWAY || 'https://gateway.pinata.cloud/ipfs/'
+).replace(/\/?$/, '/');
 
 export function validateFile(file) {
     if (!file) {
@@ -63,12 +70,34 @@ export async function uploadJSON(metadata) {
     return result.cid;
 }
 
-export function getIPFSUrl(cid) {
-    if (!cid) {
+// Uploads made without a Pinata JWT are stored by the backend and get a
+// "local-" CID. Those are served from the backend instead of an IPFS gateway,
+// so a fresh Linux machine can run the whole app offline.
+const LOCAL_CID_PATTERN = /^local-[a-f0-9]{64}$/;
+
+export function getIPFSUrl(value) {
+    if (!value) {
         return '';
     }
 
-    return `https://gateway.pinata.cloud/ipfs/${cid}`;
+    // Accept bare CIDs, ipfs:// CIDs and plain http(s) URLs. Listings created
+    // through the UI store a bare CID, but the deployment guide and manual
+    // seeding commonly use the ipfs:// form.
+    let cid = String(value).trim();
+
+    if (cid.startsWith('ipfs://')) {
+        cid = cid.slice('ipfs://'.length);
+    }
+
+    if (cid.startsWith('http://') || cid.startsWith('https://')) {
+        return cid;
+    }
+
+    if (LOCAL_CID_PATTERN.test(cid)) {
+        return `${API_URL}/file/${cid}`;
+    }
+
+    return `${IPFS_GATEWAY}${cid}`;
 }
 export async function getIPFSImageUrl(metadataCID) {
     if (!metadataCID) {

@@ -1,56 +1,393 @@
-import { uploadFile, uploadJSON, getIPFSImageUrl } from './ipfsHelper.js';
+import { uploadFile, uploadJSON } from './ipfsHelper.js';
+import * as chain from './web3/blockchain.js';
+import {
+    loadListingsFromChain,
+    loadBookingsWithDetails,
+    getBookingActions,
+    summarizeListings,
+    summarizeBookings,
+    ipfsHttpUrl
+} from './web3/equipmentService.js';
+import { getSession, setSession, clearSession } from './session.js';
+import { showNotification } from './notifications.js';
 
-export function showHomePage() {
-    const app = document.querySelector('#app');
+const ACTION_LABELS = {
+    confirmPickup: 'Confirm Pickup',
+    cancelBooking: 'Cancel Booking',
+    expireBooking: 'Expire Booking',
+    reportReturn: 'Report Return',
+    approveReturn: 'Approve Return',
+    openDispute: 'Open Dispute',
+    resolveDispute: 'Resolve Dispute (Coordinator)'
+};
 
-    app.innerHTML = `
+const REFRESHABLE_ROUTES = ['browse', 'dashboard', 'bookings'];
+
+let currentRoute = { name: 'home', params: {} };
+let routeToken = 0;
+let refreshTimer = null;
+
+function setRoute(name, params) {
+    routeToken += 1;
+    currentRoute = {
+        name: name,
+        params: params || {}
+    };
+
+    return routeToken;
+}
+
+function isCurrentRoute(token) {
+    return token === routeToken;
+}
+
+function scheduleRefresh() {
+    if (refreshTimer) {
+        clearTimeout(refreshTimer);
+    }
+
+    refreshTimer = setTimeout(function () {
+        refreshTimer = null;
+
+        if (currentRoute.name === 'browse') {
+            showBrowsePage();
+        } else if (currentRoute.name === 'dashboard') {
+            showDashboardPage();
+        } else if (currentRoute.name === 'bookings') {
+            showBookingDashboardPage();
+        }
+    }, 600);
+}
+
+export function handleChainEvent(event) {
+    if (!REFRESHABLE_ROUTES.includes(currentRoute.name)) {
+        return;
+    }
+
+    if (currentRoute.name === 'browse' && event.name.indexOf('Listing') !== 0) {
+        return;
+    }
+
+    scheduleRefresh();
+}
+
+setInterval(function () {
+    if (currentRoute.name === 'dashboard' || currentRoute.name === 'bookings') {
+        scheduleRefresh();
+    }
+}, 30000);
+
+function escapeHtml(value) {
+    return String(value === undefined || value === null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function setPage(markup) {
+    document.querySelector('#app').innerHTML = markup;
+}
+
+function bind(id, handler) {
+    const element = document.getElementById(id);
+
+    if (!element) {
+        return;
+    }
+
+    element.addEventListener('click', function (event) {
+        event.preventDefault();
+        handler(event);
+    });
+}
+
+function bindNavbar() {
+    bind('nav-home', showHomePage);
+    bind('nav-browse', showBrowsePage);
+    bind('nav-login-button', showLoginPage);
+    bind('nav-register-button', showRegisterPage);
+    bind('nav-dashboard-button', showDashboardPage);
+    bind('nav-list-button', showCreateListingPage);
+    bind('nav-logout-button', function () {
+        // Only the app session is cleared. The MetaMask connection stays, so
+        // the next Login simply reads whichever account is selected in
+        // MetaMask, with no pop-up.
+        clearSession();
+        showHomePage();
+    });
+}
+
+function navbar() {
+    const session = getSession();
+
+    const listButton = session.isCoordinator
+        ? ''
+        : '<button class="create-listing-nav-btn" id="nav-list-button">+ List Equipment</button>';
+
+    const authButtons = session.address
+        ? `
+            <span class="status-label available" title="${escapeHtml(session.address)}">
+                ${escapeHtml(session.name || 'Connected')} · ${escapeHtml(chain.shortAddress(session.address))}
+            </span>
+            ${listButton}
+            <button class="login-btn" id="nav-dashboard-button">My Dashboard</button>
+            <button class="register-btn" id="nav-logout-button">Disconnect</button>
+        `
+        : `
+            <button class="login-btn" id="nav-login-button">Login</button>
+            <button class="register-btn" id="nav-register-button">Register</button>
+        `;
+
+    return `
         <header class="navbar">
             <div class="logo">CampusRent</div>
-
             <nav>
-                <a href="#" id="home-link">Home</a>
-                <a href="#" id="browse-link">Browse Equipment</a>
-                <a href="#">How It Works</a>
+                <a href="#" id="nav-home">Home</a>
+                <a href="#" id="nav-browse">Browse Equipment</a>
             </nav>
-
-            <div class="nav-buttons">
-
-                <button class="create-listing-nav-btn" id="create-listing-button">
-                    + List Equipment
-                </button>
-
-                <button class="create-listing-nav-btn" id="dashboard-button">
-                    My Dashboard
-                </button>
-
-
-
-
-                <button class="login-btn" id="login-button">Login</button>
-                <button class="register-btn" id="register-button">Register</button>
-            </div>
+            <div class="nav-buttons">${authButtons}</div>
         </header>
+    `;
+}
 
+function footer() {
+    return '<footer><p>CampusRent | Campus Equipment Rental System</p></footer>';
+}
+
+function transactionMessage(result) {
+    if (!result || !result.hash) {
+        return 'Transaction completed.';
+    }
+
+    const url = chain.txUrl(result.hash);
+
+    return 'Hash: ' + result.hash + (url ? '\n\nEtherscan: ' + url : '');
+}
+
+function formatUnix(unixSeconds) {
+    return new Date(Number(unixSeconds) * 1000).toLocaleString();
+}
+
+function toDateTimeLocal(date) {
+    const pad = function (value) {
+        return String(value).padStart(2, '0');
+    };
+
+    return date.getFullYear() + '-' +
+        pad(date.getMonth() + 1) + '-' +
+        pad(date.getDate()) + 'T' +
+        pad(date.getHours()) + ':' +
+        pad(date.getMinutes());
+}
+
+function sameAddress(first, second) {
+    return Boolean(first && second && first.toLowerCase() === second.toLowerCase());
+}
+
+// Reads the profile of an address from the contract and works out its role
+// (registered user or coordinator). Used on login and whenever MetaMask
+// switches account.
+async function loadAccountSession(address) {
+    const profile = await chain.fetchProfile(address);
+
+    // The coordinator is deliberately not allowed to register on-chain, but it
+    // still needs the booking dashboard to resolve disputes and claim fees.
+    let isCoordinator = false;
+
+    if (!profile.isRegistered) {
+        try {
+            isCoordinator = sameAddress(address, await chain.fetchCoordinator());
+        } catch (error) {
+            console.warn('Could not read the coordinator address.', error);
+        }
+    }
+
+    const displayName = profile.name || (isCoordinator ? 'Coordinator' : '');
+
+    setSession({
+        address: address,
+        name: displayName,
+        avatarCID: profile.ipfsAvatarCID,
+        isRegistered: profile.isRegistered,
+        isCoordinator: isCoordinator
+    });
+
+    return {
+        address: address,
+        profile: {
+            name: displayName,
+            ipfsAvatarCID: profile.ipfsAvatarCID,
+            isRegistered: profile.isRegistered,
+            isCoordinator: isCoordinator
+        }
+    };
+}
+
+function describeRole(wallet) {
+    if (wallet.profile.isCoordinator) {
+        return 'Coordinator';
+    }
+
+    if (wallet.profile.isRegistered) {
+        return wallet.profile.name + ' (registered user: Owner / Borrower)';
+    }
+
+    return 'not registered yet';
+}
+
+async function ensureWallet(options) {
+    const requireProfile = !options || options.registered !== false;
+    const pickAccounts = Boolean(options && options.pickAccounts);
+
+    let address;
+
+    try {
+        address = await chain.connectWallet({ pickAccounts: pickAccounts });
+    } catch (error) {
+        alert(chain.friendlyError(error));
+        return null;
+    }
+
+    let wallet;
+
+    try {
+        wallet = await loadAccountSession(address);
+    } catch (error) {
+        alert('Could not read your profile from the contract.\n\n' + chain.friendlyError(error));
+        return null;
+    }
+
+    if (requireProfile && !wallet.profile.isRegistered && !wallet.profile.isCoordinator) {
+        alert('This wallet is not registered yet. Please register first.');
+        showRegisterPage();
+        return null;
+    }
+
+    return wallet;
+}
+
+// Re-draws whatever page is open so every role-specific control matches the
+// account that is now active in MetaMask. No browser reload is needed.
+function rerenderCurrentRoute() {
+    const name = currentRoute.name;
+
+    if (name === 'browse') {
+        showBrowsePage();
+    } else if (name === 'dashboard') {
+        showDashboardPage();
+    } else if (name === 'bookings') {
+        showBookingDashboardPage();
+    } else if (name === 'login') {
+        showLoginPage();
+    } else if (name === 'register') {
+        showRegisterPage();
+    } else if (name === 'home') {
+        showHomePage();
+    } else if (getSession().address) {
+        // Pages tied to one booking or listing (return, dispute, details, create)
+        // may not be valid for the new account, so go to its dashboard.
+        showDashboardPage();
+    } else {
+        showHomePage();
+    }
+}
+
+let walletWatcherStarted = false;
+
+async function handleAccountSwitch(address) {
+    if (!getSession().address) {
+        // Not logged in yet: nothing to update. The next Login click detects the account.
+        return;
+    }
+
+    if (!address) {
+        clearSession();
+        showNotification('MetaMask is locked or disconnected. Please log in again.', { type: 'error' });
+        showHomePage();
+        return;
+    }
+
+    if (sameAddress(address, getSession().address)) {
+        return;
+    }
+
+    try {
+        const wallet = await loadAccountSession(address);
+
+        showNotification(
+            'Switched to ' + chain.shortAddress(address) + ' - ' + describeRole(wallet),
+            { type: 'info' }
+        );
+    } catch (error) {
+        clearSession();
+        showNotification('Could not read the new account: ' + chain.friendlyError(error), { type: 'error' });
+        showHomePage();
+        return;
+    }
+
+    rerenderCurrentRoute();
+}
+
+export function startWalletWatcher() {
+    if (walletWatcherStarted) {
+        return;
+    }
+
+    walletWatcherStarted = true;
+
+    chain.onWalletChange(function (change) {
+        if (change.type === 'account') {
+            handleAccountSwitch(change.account);
+            return;
+        }
+
+        if (change.type === 'chain') {
+            if (change.isCorrectChain) {
+                showNotification('Network switched to ' + 'Anvil Local (chain ' + change.chainId + ').', { type: 'success' });
+                rerenderCurrentRoute();
+            } else {
+                showNotification(
+                    'Wrong network (chain ' + change.chainId + '). Switch MetaMask to Anvil Local, chain ID 31337.',
+                    { type: 'error', duration: 12000 }
+                );
+            }
+        }
+    });
+}
+
+export function showHomePage() {
+    setRoute('home');
+
+    const session = getSession();
+
+    const walletLine = session.address
+        ? '<p class="auth-subtitle">Connected as ' +
+            escapeHtml(session.name || 'wallet') +
+            ' (' + escapeHtml(chain.shortAddress(session.address)) + ')</p>'
+        : '';
+
+    setPage(
+        navbar() + `
         <main>
             <section class="hero">
                 <h1>Rent Campus Equipment Easily</h1>
-
                 <p>
                     Find, rent and share equipment with other students
                     in your campus community.
                 </p>
-
-                <button class="browse-btn" id="browse-button">
+                ${walletLine}
+                <button class="browse-btn" id="hero-browse-button">
                     Browse Equipment
                 </button>
             </section>
 
             <section class="equipment-section" id="equipment">
                 <h2>Explore Equipment</h2>
-
                 <p>
-                    Find the equipment you need for your academic
-                    and personal projects.
+                    Listings are loaded live from the CampusEquipmentRental
+                    smart contract.
                 </p>
 
                 <div class="equipment-grid">
@@ -71,66 +408,28 @@ export function showHomePage() {
                 </div>
             </section>
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
-
-    document.querySelector('#register-button').addEventListener('click', function () {
-        showRegisterPage();
-    });
-
-    document.querySelector('#login-button').addEventListener('click', function () {
-        showLoginPage();
-    });
-
-    document.querySelector('#browse-button').addEventListener('click', function () {
-        showBrowsePage();
-        
-    });
-
-    document.querySelector('#browse-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showBrowsePage();
-    });
-
-
-    document.querySelector('#create-listing-button').addEventListener('click', function () {
-    showCreateListingPage();
-    });
-
-
-    document.querySelector('#dashboard-button').addEventListener('click', function () {
-    showDashboardPage();
-    });
-
-
+    bindNavbar();
+    bind('hero-browse-button', showBrowsePage);
 }
 
-
 export function showRegisterPage() {
-    const app = document.querySelector('#app');
+    setRoute('register');
 
-    app.innerHTML = `
-        <header class="navbar">
-            <div class="logo">CampusRent</div>
-
-            <nav>
-                <a href="#" id="back-home">Home</a>
-            </nav>
-        </header>
-
+    setPage(
+        navbar() + `
         <main class="auth-page">
             <div class="auth-card">
                 <h1>Create Your Account</h1>
 
                 <p class="auth-subtitle">
-                    Join your campus community and start renting equipment.
+                    Your MetaMask wallet is your account. The name and
+                    avatar are stored on-chain.
                 </p>
 
                 <form id="register-form">
-
                     <div class="form-group">
                         <label for="name">Full Name</label>
                         <input
@@ -142,501 +441,311 @@ export function showRegisterPage() {
                     </div>
 
                     <div class="form-group">
-                        <label for="email">Email Address</label>
-                        <input
-                            type="email"
-                            id="email"
-                            placeholder="Enter your email"
-                            required
-                        >
-                    </div>
-
-                    <div class="form-group">
-                        <label for="password">Password</label>
-                        <input
-                            type="password"
-                            id="password"
-                            placeholder="Create a password"
-                            minlength="8"
-                            required
-                        >
-                    </div>
-
-                    <div class="form-group">
-                        <label for="confirm-password">Confirm Password</label>
-                        <input
-                            type="password"
-                            id="confirm-password"
-                            placeholder="Enter your password again"
-                            required
-                        >
-                    </div>
-
-                    <div class="form-group">
-                        <label for="avatar">Profile Picture (Optional)</label>
+                        <label for="avatar">Profile Picture (required)</label>
                         <input
                             type="file"
                             id="avatar"
                             accept="image/jpeg,image/png,image/webp"
+                            required
                         >
                     </div>
 
-                    <button type="submit" class="register-submit">
-                        Create Account
-                    </button>
+                    <p class="return-file-hint">
+                        The contract requires a non-empty avatar CID, so a
+                        JPG, PNG or WEBP file is required.
+                    </p>
 
+                    <button type="submit" class="register-submit">
+                        Register Wallet
+                    </button>
                 </form>
 
                 <p class="auth-switch">
-                    Already have an account?
-                    <a href="#" id="login-link">Login</a>
-                </p>
-
-                <p class="auth-back">
-                    <a href="#" id="back-home-bottom">Back to Homepage</a>
+                    Already registered?
+                    <a href="#" id="register-login-link">Login</a>
                 </p>
             </div>
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
-
-    document.querySelector('#back-home').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
-    });
-
-    document.querySelector('#back-home-bottom').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
-    });
-
-    document.querySelector('#login-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showLoginPage();
-    });
+    bindNavbar();
+    bind('register-login-link', showLoginPage);
 
     document.querySelector('#register-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
         const name = document.querySelector('#name').value.trim();
-        const password = document.querySelector('#password').value;
-        const confirmPassword = document.querySelector('#confirm-password').value;
-        const avatar = document.querySelector('#avatar').files[0];
+        const avatarFile = document.querySelector('#avatar').files[0];
 
-        if (password !== confirmPassword) {
-            alert('Passwords do not match.');
+        if (!name) {
+            alert('Please enter your name.');
+            return;
+        }
+
+        if (!avatarFile) {
+            alert('Please choose an avatar image. The contract requires a non-empty avatar CID.');
+            return;
+        }
+
+        const wallet = await ensureWallet({ registered: false });
+
+        if (!wallet) {
+            return;
+        }
+
+        if (wallet.profile.isRegistered) {
+            alert('This wallet is already registered.');
+            showDashboardPage();
             return;
         }
 
         try {
-            let ipfsAvatarCID = '';
+            const avatarCID = await uploadFile(avatarFile);
+            const result = await chain.registerUser(name, avatarCID);
+            const profile = await chain.fetchProfile(wallet.address);
 
-            if (avatar) {
-                ipfsAvatarCID = await uploadFile(avatar);
-            }
+            setSession({
+                address: wallet.address,
+                name: profile.name,
+                avatarCID: profile.ipfsAvatarCID,
+                isRegistered: profile.isRegistered
+            });
 
-            const registrationData = {
-                name: name,
-                ipfsAvatarCID: ipfsAvatarCID
-            };
-
-            console.log('Registration data:', registrationData);
-
-            alert(
-                'Registration information prepared successfully!\\n\\n' +
-                'Profile Picture CID: ' + (ipfsAvatarCID || 'Not provided') +
-                '\\n\\nSmart contract registration will be connected later.'
-            );
-
+            alert('Registration confirmed.\n\n' + transactionMessage(result));
+            showDashboardPage();
         } catch (error) {
-            console.error('Registration error:', error);
-            alert(error.message);
+            alert(chain.friendlyError(error));
         }
     });
 }
 
 export function showLoginPage() {
-    const app = document.querySelector('#app');
+    setRoute('login');
 
-    app.innerHTML = `
-        <header class="navbar">
-            <div class="logo">CampusRent</div>
+    const session = getSession();
 
-            <nav>
-                <a href="#" id="back-home">Home</a>
-            </nav>
-        </header>
-
+    setPage(
+        navbar() + `
         <main class="auth-page">
             <div class="auth-card">
-
-                <h1>Welcome Back</h1>
+                <h1>Wallet Login</h1>
 
                 <p class="auth-subtitle">
-                    Login to continue using CampusRent.
+                    The smart contract has no passwords. Connect the wallet
+                    you registered with to log in.
                 </p>
 
-                <form id="login-form">
+                <p class="auth-subtitle">
+                    To use another account: select it in MetaMask, then click
+                    Connect MetaMask again. The app reads the selected account
+                    and detects whether it is the Coordinator or a registered
+                    user automatically, with no extra pop-up.
+                    The first time only, tick all your test accounts in the
+                    MetaMask connect pop-up.
+                </p>
 
-                    <div class="form-group">
-                        <label for="login-email">Email Address</label>
+                ${session.address ? '<p class="auth-subtitle">Currently connected: ' +
+                    escapeHtml(chain.shortAddress(session.address)) + '</p>' : ''}
 
-                        <input
-                            type="email"
-                            id="login-email"
-                            placeholder="Enter your email"
-                            required
-                        >
-                    </div>
-
-                    <div class="form-group">
-                        <label for="login-password">Password</label>
-
-                        <input
-                            type="password"
-                            id="login-password"
-                            placeholder="Enter your password"
-                            required
-                        >
-                    </div>
-
-                    <button type="submit" class="register-submit">
-                        Login
-                    </button>
-
-                </form>
+                <button class="register-submit" id="login-connect-button">
+                    Connect MetaMask
+                </button>
 
                 <p class="auth-switch">
-                    Don't have an account?
-                    <a href="#" id="register-link">Register</a>
+                    Selected account not detected?
+                    <a href="#" id="login-pick-link">Choose accounts in MetaMask</a>
                 </p>
 
-                <p class="auth-back">
-                    <a href="#" id="back-home-bottom">
-                        Back to Homepage
-                    </a>
+                <p class="auth-switch">
+                    No profile yet?
+                    <a href="#" id="login-register-link">Register</a>
                 </p>
-
             </div>
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
+    bindNavbar();
+    bind('login-register-link', showRegisterPage);
+    async function finishLogin(options) {
+        const wallet = await ensureWallet(Object.assign({ registered: false }, options));
 
-    document.querySelector('#back-home').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
+        if (!wallet) {
+            return;
+        }
+
+        const shortAddress = chain.shortAddress(wallet.address);
+
+        if (wallet.profile.isCoordinator) {
+            showNotification('Welcome back, Coordinator! (' + shortAddress + ')', { type: 'success' });
+            showDashboardPage();
+            return;
+        }
+
+        if (!wallet.profile.isRegistered) {
+            showNotification(
+                'Wallet ' + shortAddress + ' has no profile yet. Please register first.',
+                { type: 'info' }
+            );
+            showRegisterPage();
+            return;
+        }
+
+        showNotification(
+            'Welcome back, ' + wallet.profile.name + '! (' + shortAddress + ')',
+            { type: 'success' }
+        );
+        showDashboardPage();
+    }
+
+    bind('login-connect-button', function () {
+        return finishLogin({});
     });
 
-    document.querySelector('#back-home-bottom').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
-    });
-
-    document.querySelector('#register-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showRegisterPage();
-    });
-
-    document.querySelector('#login-form').addEventListener('submit', function (event) {
-        event.preventDefault();
-
-        alert('Login interface completed! Authentication will be connected later.');
+    bind('login-pick-link', function () {
+        return finishLogin({ pickAccounts: true });
     });
 }
 
-export function showBrowsePage() {
-    const app = document.querySelector('#app');
-const equipment = [
-    {
-        name: 'Canon DSLR Camera',
-        category: 'Electronics',
-        fee: 0.05,
-        deposit: 0.30,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600',
-        metadataCID: 'QmQySoDxH5hxEsVXviUxPVMN3c7zL7svzW2eVmCJBKiiDZ'
-    },
-    {
-        name: 'Scientific Calculator',
-        category: 'Academic Tools',
-        fee: 0.01,
-        deposit: 0.05,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1574607383476-f517f260d30b?w=600',
-        metadataCID: 'QmRGfiunxrtfM8sjj1TesrsqeX6UGxrRzDzRvQWDoo9tZ2'
-    },
-    {
-        name: 'Laptop',
-        category: 'Electronics',
-        fee: 0.08,
-        deposit: 0.50,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=600'
-    },
-    {
-        name: 'Study Books',
-        category: 'Academic Tools',
-        fee: 0.008,
-        deposit: 0.03,
-        status: 'Unavailable',
-        image: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=600'
-    },
-    {
-        name: 'Headphones',
-        category: 'Electronics',
-        fee: 0.015,
-        deposit: 0.07,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600'
-    },
-    {
-        name: 'Drawing Tablet',
-        category: 'Other Equipment',
-        fee: 0.03,
-        deposit: 0.15,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1561816544-21ecbffa09a3?w=600'
-    },
-    {
-        name: 'Bluetooth Speaker',
-        category: 'Electronics',
-        fee: 0.02,
-        deposit: 0.10,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?w=600'
-    },
-    {
-        name: 'Wireless Microphone',
-        category: 'Electronics',
-        fee: 0.025,
-        deposit: 0.12,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=600'
-    },
-    {
-        name: 'Projector',
-        category: 'Electronics',
-        fee: 0.07,
-        deposit: 0.40,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1535016120720-40c646be5580?w=600'
-    },
-    {
-        name: 'Portable Monitor',
-        category: 'Electronics',
-        fee: 0.035,
-        deposit: 0.20,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=600'
-    },
-    {
-        name: 'Mechanical Keyboard',
-        category: 'Electronics',
-        fee: 0.015,
-        deposit: 0.08,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=600'
-    },
-    {
-        name: 'Computer Mouse',
-        category: 'Electronics',
-        fee: 0.008,
-        deposit: 0.04,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1527814050087-3793815479db?w=600'
-    },
-    {
-        name: 'Tripod Stand',
-        category: 'Electronics',
-        fee: 0.012,
-        deposit: 0.06,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1616423640778-28d1b53229bd?w=600'
-    },
-    {
-        name: 'USB Microphone',
-        category: 'Electronics',
-        fee: 0.018,
-        deposit: 0.09,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=600'
-    },
-    {
-        name: 'Extension Board',
-        category: 'Electronics',
-        fee: 0.005,
-        deposit: 0.02,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1558008258-3256797b43f3?w=600'
-    },
-    {
-        name: 'External Hard Drive',
-        category: 'Electronics',
-        fee: 0.012,
-        deposit: 0.07,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?w=600'
-    },
-    {
-        name: 'Graphing Calculator',
-        category: 'Academic Tools',
-        fee: 0.015,
-        deposit: 0.07,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1509228468518-180dd4864904?w=600'
-    },
-    {
-        name: 'Digital Multimeter',
-        category: 'Academic Tools',
-        fee: 0.01,
-        deposit: 0.05,
-        status: 'Available',
-        image: 'https://images.unsplash.com/photo-1581092160562-40aa08e78837?w=600'
-    }
-];
+function listingCard(item) {
+    const imageMarkup = item.image
+        ? '<img src="' + escapeHtml(item.image) + '" alt="' + escapeHtml(item.name) + '">'
+        : '<div class="equipment-card-content"><p>No image available.</p></div>';
 
-
-    app.innerHTML = `
-        <header class="navbar">
-            <div class="logo">CampusRent</div>
-
-            <nav>
-                <a href="#" id="home-link">Home</a>
-                <a href="#" id="browse-link">Browse Equipment</a>
-                <a href="#">How It Works</a>
-            </nav>
-
-            <div class="nav-buttons">
-                <button class="login-btn" id="browse-dashboard-button">My Dashboard</button>
-                <button class="login-btn" id="login-button">Login</button>
-                <button class="register-btn" id="register-button">Register</button>
+    return `
+        <div class="equipment-card browse-card">
+            ${imageMarkup}
+            <div class="equipment-card-content">
+                <span class="category-label">${escapeHtml(item.category)}</span>
+                <h3>${escapeHtml(item.name)}</h3>
+                <p>Rental Fee: ${escapeHtml(item.fee)} ETH (one-time)</p>
+                <p>Security Deposit: ${escapeHtml(item.deposit)} ETH</p>
+                <span class="status-label ${item.isAvailable ? 'available' : 'unavailable'}">
+                    ${escapeHtml(item.status)}
+                </span>
+                <button class="view-equipment-btn" data-listing-id="${item.listingId}">
+                    View Details
+                </button>
             </div>
-        </header>
+        </div>
+    `;
+}
 
+export async function showBrowsePage() {
+    const token = setRoute('browse');
+
+    setPage(
+        navbar() + `
         <main class="browse-page">
-
             <section class="browse-heading">
                 <h1>Explore Equipment</h1>
-                <p>Find the equipment you need from your campus community.</p>
+                <p>On-chain listings joined with IPFS metadata.</p>
             </section>
 
+            <section class="browse-controls">
+                <input
+                    type="text"
+                    id="search-equipment"
+                    placeholder="Search equipment..."
+                >
 
-        <section class="browse-controls">
+                <select id="category-filter">
+                    <option value="All">All Categories</option>
+                </select>
 
-            <input
-                type="text"
-                id="search-equipment"
-                placeholder="Search equipment..."
-            >
+                <select id="availability-filter">
+                    <option value="All">All Availability</option>
+                    <option value="Available">Available Only</option>
+                    <option value="Unavailable">Unavailable Only</option>
+                </select>
 
-            <select id="category-filter">
-                <option value="All">All Categories</option>
-                <option value="Electronics">Electronics</option>
-                <option value="Academic Tools">Academic Tools</option>
-                <option value="Other Equipment">Other Equipment</option>
-            </select>
+                <select id="fee-sort">
+                    <option value="Default">Default Sorting</option>
+                    <option value="LowToHigh">Lowest Fee First</option>
+                    <option value="HighToLow">Highest Fee First</option>
+                </select>
+            </section>
 
-            <select id="availability-filter">
-                <option value="All">All Availability</option>
-                <option value="Available">Available Only</option>
-                <option value="Unavailable">Unavailable Only</option>
-            </select>
-
-            <select id="fee-sort">
-                <option value="Default">Default Sorting</option>
-                <option value="LowToHigh">Lowest Fee First</option>
-                <option value="HighToLow">Highest Fee First</option>
-            </select>
-
-        </section>
-
-
-            <section class="equipment-grid" id="browse-grid"></section>
-
+            <section class="equipment-grid" id="browse-grid">
+                <p>Loading listings from the contract...</p>
+            </section>
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
+    bindNavbar();
 
+    let equipment = [];
 
+    try {
+        equipment = await loadListingsFromChain();
+    } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
 
+        const grid = document.querySelector('#browse-grid');
 
-async function displayEquipment(items) {
-    const grid = document.querySelector('#browse-grid');
+        if (grid) {
+            grid.innerHTML = '<p>Could not load listings. ' +
+                escapeHtml(chain.friendlyError(error)) + '</p>';
+        }
 
-    if (items.length === 0) {
-        grid.innerHTML = '<p>No equipment found.</p>';
         return;
     }
 
-    const equipmentCards = await Promise.all(items.map(async function (item) {
-        let imageUrl = item.image;
+    // A refresh or a navigation may have replaced this page while the listings
+    // were loading. Never touch the new page's DOM in that case.
+    if (!isCurrentRoute(token)) {
+        return;
+    }
 
-        if (item.metadataCID) {
-            try {
-                imageUrl = await getIPFSImageUrl(item.metadataCID) || item.image;
+    const categories = Array.from(new Set(equipment.map(function (item) {
+        return item.category;
+    }).filter(Boolean))).sort();
 
-                console.log('Equipment:', item.name);
-                console.log('IPFS image URL:', imageUrl);
-            } catch (error) {
-                console.error('IPFS image loading error:', error);
-            }
+    const categorySelect = document.querySelector('#category-filter');
+    const grid = document.querySelector('#browse-grid');
+
+    if (!categorySelect || !grid) {
+        return;
+    }
+
+    categorySelect.innerHTML = '<option value="All">All Categories</option>' +
+        categories.map(function (category) {
+            return '<option value="' + escapeHtml(category) + '">' + escapeHtml(category) + '</option>';
+        }).join('');
+
+    function displayItems(items) {
+        if (!isCurrentRoute(token)) {
+            return;
         }
-        
-        
-        item.imageUrl = imageUrl;
 
-        return `
-            <div class="equipment-card browse-card">
+        const currentGrid = document.querySelector('#browse-grid');
 
-                <img src="${imageUrl}" alt="${item.name}">
+        if (!currentGrid) {
+            return;
+        }
 
-                <div class="equipment-card-content">
+        if (!items.length) {
+            currentGrid.innerHTML = '<p>No equipment matches the current filters.</p>';
+            return;
+        }
 
-                    <span class="category-label">
-                        ${item.category}
-                    </span>
-
-                    <h3>${item.name}</h3>
-
-                    <p>Rental Fee: ${item.fee} ETH / day</p>
-
-                    <p>Security Deposit: ${item.deposit} ETH</p>
-
-                    <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
-                        ${item.status}
-                    </span>
-
-                    <button class="view-equipment-btn" data-index="${equipment.indexOf(item)}">
-                        View Details
-                    </button>
-
-                </div>
-            </div>
-        `;
-    }));
-
-    grid.innerHTML = equipmentCards.join('');
-}
-
-
+        currentGrid.innerHTML = items.map(listingCard).join('');
+    }
 
     function filterEquipment() {
-        const search = document.querySelector('#search-equipment').value.toLowerCase();
+        const search = document.querySelector('#search-equipment').value.trim().toLowerCase();
         const category = document.querySelector('#category-filter').value;
         const availability = document.querySelector('#availability-filter').value;
         const sort = document.querySelector('#fee-sort').value;
 
-        let filtered = equipment.filter(function (item) {
-            const matchesSearch = item.name.toLowerCase().includes(search);
+        const filtered = equipment.filter(function (item) {
+            const haystack = (item.name + ' ' + item.description + ' ' + item.category).toLowerCase();
+
+            const matchesSearch = !search || haystack.includes(search);
             const matchesCategory = category === 'All' || item.category === category;
             const matchesAvailability = availability === 'All' || item.status === availability;
 
@@ -644,190 +753,239 @@ async function displayEquipment(items) {
         });
 
         if (sort === 'LowToHigh') {
-            filtered.sort(function (a, b) {
-                return a.fee - b.fee;
+            filtered.sort(function (first, second) {
+                return Number(first.fee) - Number(second.fee);
             });
         } else if (sort === 'HighToLow') {
-            filtered.sort(function (a, b) {
-                return b.fee - a.fee;
+            filtered.sort(function (first, second) {
+                return Number(second.fee) - Number(first.fee);
             });
         }
 
-        displayEquipment(filtered);
+        displayItems(filtered);
     }
-    document.querySelector('#search-equipment').addEventListener('input', filterEquipment);
 
+    document.querySelector('#search-equipment').addEventListener('input', filterEquipment);
     document.querySelector('#category-filter').addEventListener('change', filterEquipment);
     document.querySelector('#availability-filter').addEventListener('change', filterEquipment);
     document.querySelector('#fee-sort').addEventListener('change', filterEquipment);
 
-    document.querySelector('#home-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
-    });
-
-    document.querySelector('#browse-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showBrowsePage();
-    });
-
-    document.querySelector('#login-button').addEventListener('click', function () {
-        showLoginPage();
-    });
-
-    document.querySelector('#register-button').addEventListener('click', function () {
-        showRegisterPage();
-    });
-    document.querySelector('#browse-dashboard-button').addEventListener('click', function () {
-        showDashboardPage();
-    });
-    displayEquipment(equipment);
     document.querySelector('#browse-grid').addEventListener('click', function (event) {
-
         const button = event.target.closest('.view-equipment-btn');
 
         if (!button) {
             return;
         }
 
-        const index = Number(button.dataset.index);
+        const listingId = Number(button.dataset.listingId);
+        const item = equipment.find(function (entry) {
+            return entry.listingId === listingId;
+        });
 
-        showEquipmentDetails(equipment[index]);
+        if (item) {
+            showEquipmentDetails(item);
+        }
     });
+
+    displayItems(equipment);
 }
 
-
 export function showEquipmentDetails(item) {
-    const app = document.querySelector('#app');
+    setRoute('details', { item: item });
 
-    app.innerHTML = `
-        <header class="navbar">
-            <div class="logo">CampusRent</div>
+    const session = getSession();
+    const isOwner = sameAddress(session.address, item.owner);
 
-            <nav>
-                <a href="#" id="home-link">Home</a>
-                <a href="#" id="browse-link">Browse Equipment</a>
-            </nav>
+    const now = new Date();
+    const defaultPickup = new Date(now.getTime() + 60 * 60 * 1000);
+    const defaultReturn = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-            <div class="nav-buttons">
-                <button class="login-btn" id="login-button">Login</button>
-                <button class="register-btn" id="register-button">Register</button>
-            </div>
-        </header>
+    let bookingBox = '';
 
+    if (!item.isAvailable) {
+        bookingBox = '<button class="book-equipment-btn" disabled>Currently Unavailable</button>';
+    } else if (isOwner) {
+        bookingBox = '<p class="return-file-hint">This is your own listing, so you cannot book it.</p>';
+    } else {
+        bookingBox = `
+            <form id="booking-form" class="return-report-card">
+                <h3>Book This Equipment</h3>
+
+                <label for="pickup-deadline">Pickup Deadline</label>
+                <input
+                    type="datetime-local"
+                    id="pickup-deadline"
+                    value="${toDateTimeLocal(defaultPickup)}"
+                    min="${toDateTimeLocal(now)}"
+                    required
+                >
+
+                <label for="return-deadline">Return Deadline</label>
+                <input
+                    type="datetime-local"
+                    id="return-deadline"
+                    value="${toDateTimeLocal(defaultReturn)}"
+                    min="${toDateTimeLocal(now)}"
+                    required
+                >
+
+                <p class="return-file-hint">
+                    The rental fee plus the security deposit is paid in one
+                    transaction. The rental fee is charged once per booking.
+                </p>
+
+                <button type="submit" class="book-equipment-btn">
+                    Book Equipment
+                </button>
+            </form>
+        `;
+    }
+
+    const imageMarkup = item.image
+        ? '<img src="' + escapeHtml(item.image) + '" alt="' + escapeHtml(item.name) + '">'
+        : '<p>No image available.</p>';
+
+    setPage(
+        navbar() + `
         <main class="details-page">
-
-            <button class="back-button" id="back-button">
+            <button class="back-button" id="details-back-button">
                 ← Back to Equipment
             </button>
 
             <div class="details-container">
-
-                <div class="details-image">
-                    <img src="${item.imageUrl || item.image}" alt="${item.name}">
-                </div>
+                <div class="details-image">${imageMarkup}</div>
 
                 <div class="details-information">
-
-                    <span class="category-label">${item.category}</span>
-
-                    <h1>${item.name}</h1>
-
-                    <span class="status-label ${item.status === 'Available' ? 'available' : 'unavailable'}">
-                        ${item.status}
+                    <span class="category-label">${escapeHtml(item.category)}</span>
+                    <h1>${escapeHtml(item.name)}</h1>
+                    <span class="status-label ${item.isAvailable ? 'available' : 'unavailable'}">
+                        ${escapeHtml(item.status)}
                     </span>
 
                     <div class="price-box">
                         <div>
                             <p>Rental Fee</p>
-                            <h2>${item.fee} ETH <span>/ day</span></h2>
+                            <h2>${escapeHtml(item.fee)} ETH <span>(one-time)</span></h2>
                         </div>
 
                         <div>
                             <p>Security Deposit</p>
-                            <h2>${item.deposit} ETH</h2>
+                            <h2>${escapeHtml(item.deposit)} ETH</h2>
                         </div>
                     </div>
 
                     <h3>Equipment Description</h3>
+                    <p class="details-description">${escapeHtml(item.description)}</p>
 
-                    <p class="details-description">
-                        This ${item.name.toLowerCase()} is available
-                        for students to rent through the CampusRent
-                        equipment rental platform.
-                    </p>
+                    ${item.condition ? '<p><strong>Condition:</strong> ' + escapeHtml(item.condition) + '</p>' : ''}
 
                     <div class="owner-box">
                         <h3>Equipment Owner</h3>
-                        <p>Student Owner</p>
-                        <p>CampusRent Registered User</p>
+                        <p>${escapeHtml(chain.shortAddress(item.owner))}</p>
+                        <p>Listing #${item.listingId}</p>
                     </div>
 
-                    <button class="book-equipment-btn" id="book-button"
-                        ${item.status !== 'Available' ? 'disabled' : ''}>
-                        ${item.status === 'Available' ? 'Book Equipment' : 'Currently Unavailable'}
-                    </button>
-
+                    ${bookingBox}
                 </div>
-
             </div>
-
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
+    bindNavbar();
+    bind('details-back-button', showBrowsePage);
 
-    document.querySelector('#back-button').addEventListener('click', function () {
-        showBrowsePage();
-    });
+    const bookingForm = document.querySelector('#booking-form');
 
-    document.querySelector('#browse-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showBrowsePage();
-    });
+    if (bookingForm) {
+        const pickupInput = document.querySelector('#pickup-deadline');
+        const returnInput = document.querySelector('#return-deadline');
 
-    document.querySelector('#home-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showHomePage();
-    });
+        function syncReturnMinimum() {
+            if (!pickupInput || !returnInput || !pickupInput.value) {
+                return;
+            }
 
-    document.querySelector('#login-button').addEventListener('click', function () {
-        showLoginPage();
-    });
+            // The return deadline must stay after the chosen pickup, not after
+            // the page-load default pickup.
+            returnInput.min = pickupInput.value;
 
-    document.querySelector('#register-button').addEventListener('click', function () {
-        showRegisterPage();
-    });
+            if (returnInput.value && returnInput.value <= pickupInput.value) {
+                const bumped = new Date(new Date(pickupInput.value).getTime() + 60 * 60 * 1000);
+                returnInput.value = toDateTimeLocal(bumped);
+            }
+        }
 
-    const bookButton = document.querySelector('#book-button');
+        if (pickupInput) {
+            pickupInput.addEventListener('input', syncReturnMinimum);
+            pickupInput.addEventListener('change', syncReturnMinimum);
+            syncReturnMinimum();
+        }
 
-    if (item.status === 'Available') {
-        bookButton.addEventListener('click', function () {
-            alert('Booking functionality will be connected to the smart contract later.');
+        bookingForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            const pickupValue = document.querySelector('#pickup-deadline').value;
+            const returnValue = document.querySelector('#return-deadline').value;
+
+            const pickupDeadline = Math.floor(new Date(pickupValue).getTime() / 1000);
+            const returnDeadline = Math.floor(new Date(returnValue).getTime() / 1000);
+            const nowSeconds = Math.floor(Date.now() / 1000);
+
+            if (!Number.isFinite(pickupDeadline) || !Number.isFinite(returnDeadline)) {
+                alert('Please choose valid pickup and return deadlines.');
+                return;
+            }
+
+            if (pickupDeadline <= nowSeconds) {
+                alert('The pickup deadline must be in the future.');
+                return;
+            }
+
+            if (returnDeadline <= pickupDeadline) {
+                alert('The return deadline must be after the pickup deadline.');
+                return;
+            }
+
+            const wallet = await ensureWallet({ registered: true });
+
+            if (!wallet) {
+                return;
+            }
+
+            if (sameAddress(wallet.address, item.owner)) {
+                alert('You cannot book your own listing.');
+                return;
+            }
+
+            try {
+                const result = await chain.bookListing(item.listing, pickupDeadline, returnDeadline);
+                alert('Booking confirmed.\n\n' + transactionMessage(result));
+                showBookingDashboardPage();
+            } catch (error) {
+                alert(chain.friendlyError(error));
+            }
         });
     }
 }
 
-export function showCreateListingPage() {
-    const app = document.querySelector('#app');
+export async function showCreateListingPage() {
+    const wallet = await ensureWallet({ registered: true });
 
-    app.innerHTML = `
-        <header class="navbar">
-            <div class="logo">CampusRent</div>
+    if (!wallet) {
+        return;
+    }
 
-            <nav>
-                <a href="#" id="home-link">Home</a>
-                <a href="#" id="browse-link">Browse Equipment</a>
-            </nav>
+    if (wallet.profile.isCoordinator) {
+        alert('The coordinator account cannot create listings.');
+        showDashboardPage();
+        return;
+    }
 
-            <div class="nav-buttons">
-                <button class="login-btn" id="login-button">Login</button>
-                <button class="register-btn" id="register-button">Register</button>
-            </div>
-        </header>
+    setRoute('create');
 
+    setPage(
+        navbar() + `
         <main class="create-listing-page">
             <div class="listing-form-container">
                 <h1>List Your Equipment</h1>
@@ -836,10 +994,13 @@ export function showCreateListingPage() {
                 </p>
 
                 <form id="create-listing-form">
-
                     <label for="equipment-name">Equipment Name</label>
-                    <input type="text" id="equipment-name"
-                        placeholder="e.g. Canon DSLR Camera" required>
+                    <input
+                        type="text"
+                        id="equipment-name"
+                        placeholder="e.g. Canon DSLR Camera"
+                        required
+                    >
 
                     <label for="equipment-category">Category</label>
                     <select id="equipment-category" required>
@@ -850,8 +1011,11 @@ export function showCreateListingPage() {
                     </select>
 
                     <label for="equipment-description">Description</label>
-                    <textarea id="equipment-description"
-                        placeholder="Describe your equipment..." required></textarea>
+                    <textarea
+                        id="equipment-description"
+                        placeholder="Describe your equipment..."
+                        required
+                    ></textarea>
 
                     <label for="equipment-condition">Condition</label>
                     <select id="equipment-condition" required>
@@ -861,445 +1025,557 @@ export function showCreateListingPage() {
                         <option value="Fair">Fair</option>
                     </select>
 
-                    <label for="rental-fee">Rental Fee (ETH per day)</label>
-                    <input type="number" id="rental-fee"
-                        placeholder="e.g. 0.05" min="0.000001"
-                        step="any" required>
+                    <label for="rental-fee">Rental Fee (ETH, one-time)</label>
+                    <input
+                        type="number"
+                        id="rental-fee"
+                        placeholder="e.g. 0.05"
+                        min="0.000001"
+                        step="any"
+                        required
+                    >
 
                     <label for="security-deposit">Security Deposit (ETH)</label>
-                    <input type="number" id="security-deposit"
-                        placeholder="e.g. 0.30" min="0.000001"
-                        step="any" required>
+                    <input
+                        type="number"
+                        id="security-deposit"
+                        placeholder="e.g. 0.30"
+                        min="0.000001"
+                        step="any"
+                        required
+                    >
 
                     <label for="equipment-image">Equipment Photo</label>
-                    <input type="file" id="equipment-image"
-                        accept="image/*" required>
+                    <input type="file" id="equipment-image" accept="image/*" required>
 
                     <button type="submit" class="create-listing-btn">
                         Create Listing
                     </button>
-
                 </form>
             </div>
         </main>
+        ` + footer()
+    );
 
-        <footer>
-            <p>CampusRent | Campus Equipment Rental System</p>
-        </footer>
-    `;
+    bindNavbar();
 
-    document.querySelector('#home-link').addEventListener('click', function (event) {
+    document.querySelector('#create-listing-form').addEventListener('submit', async function (event) {
         event.preventDefault();
-        showHomePage();
+
+        const name = document.querySelector('#equipment-name').value.trim();
+        const category = document.querySelector('#equipment-category').value;
+        const description = document.querySelector('#equipment-description').value.trim();
+        const condition = document.querySelector('#equipment-condition').value;
+        const fee = document.querySelector('#rental-fee').value;
+        const deposit = document.querySelector('#security-deposit').value;
+        const image = document.querySelector('#equipment-image').files[0];
+
+        if (!Number.isFinite(Number(fee)) || Number(fee) <= 0 ||
+            !Number.isFinite(Number(deposit)) || Number(deposit) <= 0) {
+            alert('Rental fee and security deposit must be greater than zero.');
+            return;
+        }
+
+        if (!image || !image.type.startsWith('image/')) {
+            alert('Please select a valid image.');
+            return;
+        }
+
+        try {
+            const photoCID = await uploadFile(image);
+
+            const metadata = {
+                name: name,
+                description: description,
+                image: 'ipfs://' + photoCID,
+                category: category,
+                condition: condition
+            };
+
+            const ipfsDetailsCID = await uploadJSON(metadata);
+
+            const result = await chain.createListing(fee, deposit, ipfsDetailsCID);
+
+            alert('Listing created.\n\n' + transactionMessage(result));
+            showDashboardPage();
+        } catch (error) {
+            alert(chain.friendlyError(error));
+        }
     });
-
-    document.querySelector('#browse-link').addEventListener('click', function (event) {
-        event.preventDefault();
-        showBrowsePage();
-    });
-
-    document.querySelector('#login-button').addEventListener('click', function () {
-        showLoginPage();
-    });
-
-    document.querySelector('#register-button').addEventListener('click', function () {
-        showRegisterPage();
-    });
-
-  
-document.querySelector('#create-listing-form').addEventListener('submit', async function (event) {
-    event.preventDefault();
-
-    const name = document.querySelector('#equipment-name').value.trim();
-    const category = document.querySelector('#equipment-category').value;
-    const description = document.querySelector('#equipment-description').value.trim();
-    const condition = document.querySelector('#equipment-condition').value;
-    const fee = document.querySelector('#rental-fee').value;
-    const deposit = document.querySelector('#security-deposit').value;
-    const image = document.querySelector('#equipment-image').files[0];
-
-    if (!Number.isFinite(Number(fee)) || Number(fee) <= 0 ||
-        !Number.isFinite(Number(deposit)) || Number(deposit) <= 0) {
-        alert('Rental fee and security deposit must be greater than zero.');
-        return;
-    }
-
-    if (!image || !image.type.startsWith('image/')) {
-        alert('Please select a valid image.');
-        return;
-    }
-
-    try {
-        const photoCID = await uploadFile(image);
-
-        const metadata = {
-            name: name,
-            description: description,
-            image: `ipfs://${photoCID}`,
-            category: category,
-            condition: condition
-        };
-
-        const ipfsDetailsCID = await uploadJSON(metadata);
-
-        const listingData = {
-            rentalFeeEth: fee,
-            depositEth: deposit,
-            ipfsDetailsCID: ipfsDetailsCID
-        };
-
-        console.log('Listing data prepared for Member 3:', listingData);
-
-        alert(
-            'Equipment photo and metadata uploaded successfully!\n\n' +
-            'Photo CID: ' + photoCID + '\n' +
-            'Metadata CID: ' + ipfsDetailsCID + '\n\n' +
-            'Listing information is ready for smart contract integration.'
-        );
-
-    } catch (error) {
-        console.error('Equipment listing upload error:', error);
-        alert(error.message);
-    }
-});
-
 }
 
+function renderMyListings(listings) {
+    if (!listings.length) {
+        return '<p>You have not listed any equipment yet.</p>';
+    }
 
-
-
-
-
-export function showDashboardPage() {
-    document.querySelector('#app').innerHTML = `
-        <div class="dashboard-page">
-
-            <nav class="navbar">
-                <div class="logo">CampusRent</div>
-
-                <div class="nav-buttons">
-                    <button class="login-btn" id="dashboard-home">Home</button>
-
-                    <button class="register-btn" id="dashboard-browse">
-                        Browse Equipment
-                    </button>
-
-                    <button class="login-btn" id="my-bookings-button">
-                        My Bookings
-                    </button>
+    return listings.map(function (item) {
+        return `
+            <div class="dashboard-listing">
+                <div>
+                    <h3>${escapeHtml(item.name)}</h3>
+                    <p>Rental Fee: ${escapeHtml(item.fee)} ETH (one-time)</p>
+                    <p>Deposit: ${escapeHtml(item.deposit)} ETH</p>
                 </div>
-            </nav>
+                <span class="${item.isAvailable ? 'dashboard-available' : 'dashboard-unavailable'}">
+                    ${escapeHtml(item.status)}
+                </span>
+            </div>
+        `;
+    }).join('');
+}
 
+export async function showDashboardPage() {
+    const wallet = await ensureWallet({ registered: true, allowCoordinator: true });
+
+    if (!wallet) {
+        return;
+    }
+
+    const token = setRoute('dashboard');
+
+    setPage(
+        navbar() + `
+        <div class="dashboard-page">
             <div class="dashboard-container">
+                <h1>My Dashboard</h1>
+                <p>Loading your on-chain data...</p>
+            </div>
+        </div>
+        ` + footer()
+    );
 
+    bindNavbar();
+
+    let listings;
+    let bookings;
+    let coordinator;
+    let balance;
+
+    try {
+        const results = await Promise.all([
+            loadListingsFromChain(),
+            loadBookingsWithDetails(),
+            chain.fetchCoordinator(),
+            chain.fetchWithdrawableBalance(wallet.address)
+        ]);
+
+        listings = results[0];
+        bookings = results[1];
+        coordinator = results[2];
+        balance = results[3];
+    } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
+
+        setPage(
+            navbar() + `
+            <div class="dashboard-page">
+                <div class="dashboard-container">
+                    <h1>My Dashboard</h1>
+                    <p>Could not load your dashboard. ${escapeHtml(chain.friendlyError(error))}</p>
+                </div>
+            </div>
+            ` + footer()
+        );
+
+        bindNavbar();
+        return;
+    }
+
+    if (!isCurrentRoute(token)) {
+        return;
+    }
+
+    const listingSummary = summarizeListings(listings, wallet.address);
+    const bookingSummary = summarizeBookings(bookings, wallet.address);
+
+    const pendingActions = bookingSummary.mine.reduce(function (total, booking) {
+        return total + getBookingActions(booking, wallet.address, coordinator).length;
+    }, 0);
+
+    setPage(
+        navbar() + `
+        <div class="dashboard-page">
+            <div class="dashboard-container">
                 <div class="dashboard-heading">
                     <h1>My Dashboard</h1>
-                    <p>Manage your equipment and rental activities.</p>
+                    <p>
+                        ${escapeHtml(wallet.profile.name)} ·
+                        ${escapeHtml(chain.shortAddress(wallet.address))}
+                    </p>
                 </div>
 
                 <div class="dashboard-stats">
                     <div class="dashboard-stat-card">
                         <h3>My Listings</h3>
-                        <p>3</p>
+                        <p>${listingSummary.mineCount}</p>
                     </div>
 
                     <div class="dashboard-stat-card">
                         <h3>Active Rentals</h3>
-                        <p>2</p>
+                        <p>${bookingSummary.active.length}</p>
                     </div>
 
                     <div class="dashboard-stat-card">
                         <h3>Completed Rentals</h3>
-                        <p>5</p>
+                        <p>${bookingSummary.completed.length}</p>
                     </div>
 
                     <div class="dashboard-stat-card">
                         <h3>Pending Actions</h3>
-                        <p>1</p>
+                        <p>${pendingActions}</p>
+                    </div>
+                </div>
+
+                <div class="dashboard-section">
+                    <h2>Withdrawable Balance</h2>
+
+                    <div class="dashboard-listing">
+                        <div>
+                            <h3>${escapeHtml(balance)} ETH</h3>
+                            <p>Pull-payment balance from rentals, deposits and refunds.</p>
+                        </div>
+                        <button class="booking-action-btn" id="claim-funds-button" ${Number(balance) > 0 ? '' : 'disabled'}>
+                            Claim Funds
+                        </button>
                     </div>
                 </div>
 
                 <div class="dashboard-section">
                     <h2>My Listed Equipment</h2>
-
-                    <div class="dashboard-listing">
-                        <div>
-                            <h3>Canon DSLR Camera</h3>
-                            <p>Rental Fee: 0.05 ETH / day</p>
-                            <span class="dashboard-available">Available</span>
-                        </div>
-                        <p>Deposit: 0.30 ETH</p>
-                    </div>
-
-                    <div class="dashboard-listing">
-                        <div>
-                            <h3>Scientific Calculator</h3>
-                            <p>Rental Fee: 0.01 ETH / day</p>
-                            <span class="dashboard-available">Available</span>
-                        </div>
-                        <p>Deposit: 0.05 ETH</p>
-                    </div>
-
-                    <div class="dashboard-listing">
-                        <div>
-                            <h3>Projector</h3>
-                            <p>Rental Fee: 0.07 ETH / day</p>
-                            <span class="dashboard-unavailable">Unavailable</span>
-                        </div>
-                        <p>Deposit: 0.40 ETH</p>
-                    </div>
+                    ${renderMyListings(listingSummary.mine)}
                 </div>
 
                 <div class="dashboard-section">
-                    <h2>My Rentals</h2>
-
-                    <div class="dashboard-listing">
-                        <div>
-                            <h3>Wireless Headphones</h3>
-                            <p>Owner: Campus Student</p>
-                            <span class="dashboard-booked">Booked</span>
-                        </div>
-                        <p>0.015 ETH / day</p>
-                    </div>
-
-                    <div class="dashboard-listing">
-                        <div>
-                            <h3>Drawing Tablet</h3>
-                            <p>Owner: Campus Student</p>
-                            <span class="dashboard-inuse">In Use</span>
-                        </div>
-                        <p>0.03 ETH / day</p>
-                    </div>
+                    <h2>My Bookings</h2>
+                    <p class="return-file-hint">
+                        Confirm pickups, report returns, approve returns, open
+                        disputes or claim funds from the booking dashboard.
+                    </p>
+                    <button class="booking-action-btn" id="open-bookings-button">
+                        Open Booking Dashboard
+                    </button>
                 </div>
-
             </div>
         </div>
-    `;
-    document.querySelector('#dashboard-home').addEventListener('click', function () {
-            showHomePage();
-        });
+        ` + footer()
+    );
 
-        document.querySelector('#dashboard-browse').addEventListener('click', function () {
-            showBrowsePage();
-        });
+    bindNavbar();
 
-        document.querySelector('#my-bookings-button').addEventListener('click', function () {
-            showBookingDashboardPage();
-        });
-
-    }
-
-
-function showBookingDashboardPage() {
-
-    const bookings = [
-        {
-            bookingId: 1,
-            listingId: 1,
-            equipment: 'Canon DSLR Camera',
-            owner: '0x1234...5678',
-            borrower: '0x9876...4321',
-            fee: '0.02 ETH',
-            deposit: '0.08 ETH',
-            pickupDeadline: 'Dec 10, 2026',
-            returnDeadline: 'Dec 15, 2026',
-            status: 'Booked'
-        },
-        {
-            bookingId: 2,
-            listingId: 3,
-            equipment: 'Projector',
-            owner: '0x4567...1234',
-            borrower: '0x8765...4321',
-            fee: '0.01 ETH',
-            deposit: '0.05 ETH',
-            pickupDeadline: 'Dec 8, 2026',
-            returnDeadline: 'Dec 12, 2026',
-            status: 'InUse'
-        },
-        {
-            bookingId: 3,
-            listingId: 2,
-            equipment: 'Scientific Calculator',
-            owner: '0x1111...2222',
-            borrower: '0x3333...4444',
-            fee: '0.005 ETH',
-            deposit: '0.02 ETH',
-            pickupDeadline: 'Dec 5, 2026',
-            returnDeadline: 'Dec 9, 2026',
-            status: 'ReturnReported'
-        },
-        {
-            bookingId: 4,
-            listingId: 4,
-            equipment: 'Wireless Microphone',
-            owner: '0x5555...6666',
-            borrower: '0x7777...8888',
-            fee: '0.025 ETH',
-            deposit: '0.12 ETH',
-            pickupDeadline: 'Dec 6, 2026',
-            returnDeadline: 'Dec 11, 2026',
-            status: 'Disputed'
+    bind('open-bookings-button', showBookingDashboardPage);
+    bind('claim-funds-button', async function () {
+        try {
+            const result = await chain.claimFunds();
+            alert('Funds withdrawn.\n\n' + transactionMessage(result));
+            showDashboardPage();
+        } catch (error) {
+            alert(chain.friendlyError(error));
         }
-    ];
-
-    document.querySelector('#app').innerHTML = `
-        <div class="booking-dashboard-page">
-
-            <nav class="navbar">
-                <div class="logo">CampusRent</div>
-
-                <div class="nav-buttons">
-                    <button class="login-btn" id="booking-home-button">
-                        Home
-                    </button>
-
-                    <button class="login-btn" id="booking-dashboard-button">
-                        My Dashboard
-                    </button>
-                </div>
-            </nav>
-
-            <div class="booking-dashboard-container">
-
-                <h1>Booking Dashboard</h1>
-
-                <p class="booking-dashboard-subtitle">
-                    View and manage your equipment rental bookings.
-                </p>
-
-                <div class="booking-list">
-
-                    ${bookings.map(booking => `
-                        <div class="booking-card">
-
-                            <div class="booking-card-header">
-                                <h2>${booking.equipment}</h2>
-                                <span class="booking-status">
-                                    ${booking.status}
-                                </span>
-                            </div>
-
-                            <p><strong>Booking ID:</strong> ${booking.bookingId}</p>
-                            <p><strong>Listing ID:</strong> ${booking.listingId}</p>
-                            <p><strong>Owner:</strong> ${booking.owner}</p>
-                            <p><strong>Borrower:</strong> ${booking.borrower}</p>
-                            <p><strong>Rental Fee:</strong> ${booking.fee}</p>
-                            <p><strong>Deposit:</strong> ${booking.deposit}</p>
-                            <p><strong>Pickup Deadline:</strong> ${booking.pickupDeadline}</p>
-                            <p><strong>Return Deadline:</strong> ${booking.returnDeadline}</p>
-
-                            <div class="booking-actions">
-                                ${booking.status === 'Booked' ? `
-                                    <button class="booking-action-btn">
-                                        Confirm Pickup
-                                    </button>
-                                    <button class="booking-action-btn cancel">
-                                        Cancel Booking
-                                    </button>
-                                ` : ''}
-                                ${booking.status === 'InUse' ? `
-                                    <button class="booking-action-btn report-return-btn"
-                                        data-booking-id="${booking.bookingId}">
-                                        Report Return
-                                    </button>
-                                ` : ''}
-
-                                ${booking.status === 'ReturnReported' ? `
-                                    <button class="booking-action-btn">
-                                        View Return Proof
-                                    </button>
-                                ` : ''}
-
-                                ${booking.status === 'Disputed' ? `
-                                    <button
-                                        class="booking-action-btn dispute-evidence-btn"
-                                        data-booking-id="${booking.bookingId}">
-                                        Submit Evidence
-                                    </button>
-                                ` : ''}
-                            </div>
-
-                        </div>
-                    `).join('')}
-
-                </div>
-            </div>
-        </div>
-    `;
-
-
-    document.querySelectorAll('.report-return-btn').forEach(function (button) {
-    button.addEventListener('click', function () {
-        const bookingId = button.dataset.bookingId;
-        showReturnReportingPage(bookingId);
-        });
-    });
-
-
-    document.querySelectorAll('.dispute-evidence-btn').forEach(function (button) {
-    button.addEventListener('click', function () {
-        const bookingId = button.dataset.bookingId;
-        showDisputeEvidencePage(bookingId);
-        });
-    });
-
-    document.querySelector('#booking-home-button').addEventListener('click', function () {
-        showHomePage();
-    });
-
-    document.querySelector('#booking-dashboard-button').addEventListener('click', function () {
-        showDashboardPage();
     });
 }
 
-    
-function showReturnReportingPage(bookingId) {
+function renderBookingCard(booking, address, coordinator) {
+    const actions = getBookingActions(booking, address, coordinator);
 
-    document.querySelector('#app').innerHTML = `
+    const actionButtons = actions.map(function (action) {
+        const destructive = ['cancelBooking', 'expireBooking', 'openDispute'].includes(action) ? ' cancel' : '';
+
+        return `
+            <button
+                class="booking-action-btn${destructive}"
+                data-action="${action}"
+                data-booking-id="${booking.bookingId}"
+            >
+                ${escapeHtml(ACTION_LABELS[action] || action)}
+            </button>
+        `;
+    }).join('');
+
+    const role = sameAddress(booking.owner, address)
+        ? 'Owner'
+        : (sameAddress(booking.borrower, address) ? 'Borrower' : 'Participant');
+
+    const returnProof = booking.ipfsReturnCID
+        ? '<p><strong>Return Proof:</strong> <a href="' +
+            escapeHtml(ipfsHttpUrl(booking.ipfsReturnCID)) +
+            '" target="_blank" rel="noopener">View</a></p>'
+        : '';
+
+    const evidence = booking.ipfsEvidenceCID
+        ? '<p><strong>Dispute Evidence:</strong> <a href="' +
+            escapeHtml(ipfsHttpUrl(booking.ipfsEvidenceCID)) +
+            '" target="_blank" rel="noopener">View</a></p>'
+        : '';
+
+    return `
+        <div class="booking-card">
+            <div class="booking-card-header">
+                <h2>${escapeHtml(booking.equipment)}</h2>
+                <span class="booking-status">${escapeHtml(booking.status)}</span>
+            </div>
+
+            <p><strong>Booking ID:</strong> ${booking.bookingId}</p>
+            <p><strong>Listing ID:</strong> ${booking.listingId}</p>
+            <p><strong>Your Role:</strong> ${role}</p>
+            <p><strong>Owner:</strong> ${escapeHtml(chain.shortAddress(booking.owner))}</p>
+            <p><strong>Borrower:</strong> ${escapeHtml(chain.shortAddress(booking.borrower))}</p>
+            <p><strong>Rental Fee:</strong> ${escapeHtml(booking.fee)} ETH</p>
+            <p><strong>Deposit:</strong> ${escapeHtml(booking.deposit)} ETH</p>
+            <p><strong>Pickup Deadline:</strong> ${escapeHtml(formatUnix(booking.pickupDeadline))}</p>
+            <p><strong>Return Deadline:</strong> ${escapeHtml(formatUnix(booking.returnDeadline))}</p>
+            ${booking.status === 'Resolved' ? '<p><strong>Deposit Awarded to Owner:</strong> ' + escapeHtml(booking.ownerDepositAward) + ' ETH</p>' : ''}
+            ${returnProof}
+            ${evidence}
+
+            <div class="booking-actions">
+                ${actionButtons || '<p class="return-file-hint">No actions are available for this wallet.</p>'}
+            </div>
+        </div>
+    `;
+}
+
+async function resolveDisputeFlow(booking) {
+    const deposit = Number(booking.deposit);
+
+    const promptText = booking.returnReported
+        ? 'Award part of the ' + booking.deposit + ' ETH deposit to the owner (0 - ' + booking.deposit + ').'
+        : 'No return was reported, so the full ' + booking.deposit + ' ETH deposit must be awarded to the owner.';
+
+    const defaultAward = booking.returnReported ? '0' : String(deposit);
+    const input = window.prompt(promptText, defaultAward);
+
+    if (input === null) {
+        return false;
+    }
+
+    const award = Number(input);
+
+    if (!Number.isFinite(award) || award < 0 || award > deposit) {
+        alert('Enter an amount between 0 and ' + booking.deposit + ' ETH.');
+        return false;
+    }
+
+    if (!booking.returnReported && Math.abs(award - deposit) > 0.0000000001) {
+        alert('The full deposit must be awarded to the owner.');
+        return false;
+    }
+
+    try {
+        const result = await chain.resolveDispute(booking.bookingId, input);
+        alert('Dispute resolved.\n\n' + transactionMessage(result));
+        return true;
+    } catch (error) {
+        alert(chain.friendlyError(error));
+        return false;
+    }
+}
+
+export async function showBookingDashboardPage() {
+    const wallet = await ensureWallet({ registered: true, allowCoordinator: true });
+
+    if (!wallet) {
+        return;
+    }
+
+    const token = setRoute('bookings');
+
+    setPage(
+        navbar() + `
         <div class="booking-dashboard-page">
+            <div class="booking-dashboard-container">
+                <h1>Booking Dashboard</h1>
+                <p class="booking-dashboard-subtitle">Loading bookings from the contract...</p>
+            </div>
+        </div>
+        ` + footer()
+    );
 
-            <nav class="navbar">
-                <div class="logo">CampusRent</div>
+    bindNavbar();
 
-                <div class="nav-buttons">
-                    <button class="login-btn" id="return-home-button">
-                        Home
-                    </button>
+    let bookings;
+    let coordinator;
+    let balance;
 
-                    <button class="login-btn" id="return-bookings-button">
-                        My Bookings
+    try {
+        const results = await Promise.all([
+            loadBookingsWithDetails(),
+            chain.fetchCoordinator(),
+            chain.fetchWithdrawableBalance(wallet.address)
+        ]);
+
+        bookings = results[0];
+        coordinator = results[1];
+        balance = results[2];
+    } catch (error) {
+        if (!isCurrentRoute(token)) {
+            return;
+        }
+
+        setPage(
+            navbar() + `
+            <div class="booking-dashboard-page">
+                <div class="booking-dashboard-container">
+                    <h1>Booking Dashboard</h1>
+                    <p>Could not load bookings. ${escapeHtml(chain.friendlyError(error))}</p>
+                </div>
+            </div>
+            ` + footer()
+        );
+
+        bindNavbar();
+        return;
+    }
+
+    if (!isCurrentRoute(token)) {
+        return;
+    }
+
+    const cards = bookings.length
+        ? bookings.map(function (booking) {
+            return renderBookingCard(booking, wallet.address, coordinator);
+        }).join('')
+        : '<p>No bookings have been created yet.</p>';
+
+    setPage(
+        navbar() + `
+        <div class="booking-dashboard-page">
+            <div class="booking-dashboard-container">
+                <h1>Booking Dashboard</h1>
+                <p class="booking-dashboard-subtitle">
+                    All bookings from the contract. Buttons appear only for
+                    actions your wallet is allowed to perform.
+                </p>
+
+                <div class="dashboard-listing">
+                    <div>
+                        <h3>Withdrawable Balance: ${escapeHtml(balance)} ETH</h3>
+                        <p>Claim after a return is approved or a refund is credited.</p>
+                    </div>
+                    <button class="booking-action-btn" id="booking-claim-button" ${Number(balance) > 0 ? '' : 'disabled'}>
+                        Claim Funds
                     </button>
                 </div>
-            </nav>
 
+                <div class="booking-list" id="booking-list">${cards}</div>
+
+                <div class="booking-actions">
+                    <button class="login-btn" id="booking-back-dashboard">Back to Dashboard</button>
+                    <button class="login-btn" id="booking-browse-button">Browse Equipment</button>
+                </div>
+            </div>
+        </div>
+        ` + footer()
+    );
+
+    bindNavbar();
+    bind('booking-back-dashboard', showDashboardPage);
+    bind('booking-browse-button', showBrowsePage);
+    bind('booking-claim-button', async function () {
+        try {
+            const result = await chain.claimFunds();
+            alert('Funds withdrawn.\n\n' + transactionMessage(result));
+            showBookingDashboardPage();
+        } catch (error) {
+            alert(chain.friendlyError(error));
+        }
+    });
+
+    document.querySelector('#booking-list').addEventListener('click', async function (event) {
+        const button = event.target.closest('button[data-action]');
+
+        if (!button) {
+            return;
+        }
+
+        const action = button.dataset.action;
+        const bookingId = Number(button.dataset.bookingId);
+        const booking = bookings.find(function (entry) {
+            return entry.bookingId === bookingId;
+        });
+
+        if (!booking) {
+            return;
+        }
+
+        if (action === 'reportReturn') {
+            showReturnReportingPage(bookingId);
+            return;
+        }
+
+        if (action === 'openDispute') {
+            showDisputeEvidencePage(bookingId);
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+            if (action === 'resolveDispute') {
+                const resolved = await resolveDisputeFlow(booking);
+
+                if (!resolved) {
+                    button.disabled = false;
+                    return;
+                }
+            } else {
+                let result;
+
+                if (action === 'confirmPickup') {
+                    result = await chain.confirmPickup(bookingId);
+                } else if (action === 'cancelBooking') {
+                    result = await chain.cancelBooking(bookingId);
+                } else if (action === 'expireBooking') {
+                    result = await chain.expireBooking(bookingId);
+                } else if (action === 'approveReturn') {
+                    result = await chain.approveReturn(bookingId);
+                } else {
+                    button.disabled = false;
+                    return;
+                }
+
+                alert('Transaction confirmed.\n\n' + transactionMessage(result));
+            }
+
+            showBookingDashboardPage();
+        } catch (error) {
+            alert(chain.friendlyError(error));
+            button.disabled = false;
+        }
+    });
+}
+
+export async function showReturnReportingPage(bookingId) {
+    const wallet = await ensureWallet({ registered: true });
+
+    if (!wallet) {
+        return;
+    }
+
+    setRoute('return', { bookingId: bookingId });
+
+    setPage(
+        navbar() + `
+        <div class="booking-dashboard-page">
             <div class="booking-dashboard-container">
-
                 <h1>Report Equipment Return</h1>
-
                 <p class="booking-dashboard-subtitle">
                     Upload proof that you have returned the equipment.
                 </p>
 
                 <div class="return-report-card">
-
                     <form id="return-report-form">
-
-                        <label for="return-booking-id">
-                            Booking ID
-                        </label>
-
+                        <label for="return-booking-id">Booking ID</label>
                         <input
                             type="number"
                             id="return-booking-id"
-                            value="${bookingId}"
+                            value="${Number(bookingId)}"
                             readonly
                         >
 
-                        <label for="return-proof">
-                            Return Proof
-                        </label>
-
+                        <label for="return-proof">Return Proof</label>
                         <input
                             type="file"
                             id="return-proof"
@@ -1314,28 +1590,24 @@ function showReturnReportingPage(bookingId) {
                         <button type="submit" class="booking-action-btn">
                             Submit Return Report
                         </button>
-
                     </form>
-
                 </div>
 
+                <div class="booking-actions">
+                    <button class="login-btn" id="return-back-button">Back to Bookings</button>
+                </div>
             </div>
         </div>
-    `;
+        ` + footer()
+    );
 
-    document.querySelector('#return-home-button').addEventListener('click', function () {
-        showHomePage();
-    });
-
-    document.querySelector('#return-bookings-button').addEventListener('click', function () {
-        showBookingDashboardPage();
-    });
-
+    bindNavbar();
+    bind('return-back-button', showBookingDashboardPage);
 
     document.querySelector('#return-report-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
-        const bookingId = document.querySelector('#return-booking-id').value;
+        const id = Number(document.querySelector('#return-booking-id').value);
         const proof = document.querySelector('#return-proof').files[0];
 
         if (!proof) {
@@ -1344,85 +1616,101 @@ function showReturnReportingPage(bookingId) {
         }
 
         try {
+            const booking = (await chain.fetchBookings()).find(function (entry) {
+                return entry.bookingId === id;
+            });
+
+            if (!booking) {
+                alert('Booking not found.');
+                return;
+            }
+
+            if (booking.status !== 'InUse') {
+                alert('Only bookings in In Use status can report a return. Current status: ' + booking.status);
+                return;
+            }
+
+            if (!sameAddress(booking.borrower, wallet.address)) {
+                alert('Only the borrower can report a return.');
+                return;
+            }
+
             const ipfsReturnCID = await uploadFile(proof);
+            const result = await chain.reportReturn(id, ipfsReturnCID);
 
-            const returnData = {
-                bookingId: bookingId,
-                ipfsReturnCID: ipfsReturnCID
-            };
-
-            console.log('Return report data prepared for Member 3:', returnData);
-
-            alert(
-                'Return proof uploaded successfully!\n\n' +
-                'Booking ID: ' + bookingId + '\n' +
-                'File CID: ' + ipfsReturnCID + '\n\n' +
-                'Ready for smart contract integration.'
-            );
-
+            alert('Return reported.\n\n' + transactionMessage(result));
+            showBookingDashboardPage();
         } catch (error) {
-            console.error('Return proof upload error:', error);
-            alert(error.message);
+            alert(chain.friendlyError(error));
         }
     });
-
 }
 
-function showDisputeEvidencePage(bookingId) {
+export async function showDisputeEvidencePage(bookingId) {
+    const wallet = await ensureWallet({ registered: true });
 
-    document.querySelector('#app').innerHTML = `
+    if (!wallet) {
+        return;
+    }
+
+    let booking;
+
+    try {
+        booking = (await chain.fetchBookings()).find(function (entry) {
+            return entry.bookingId === Number(bookingId);
+        });
+    } catch (error) {
+        alert(chain.friendlyError(error));
+        return;
+    }
+
+    if (!booking) {
+        alert('Booking not found.');
+        return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const isOwner = sameAddress(booking.owner, wallet.address);
+    const isBorrower = sameAddress(booking.borrower, wallet.address);
+
+    const canDisputeReturnReported = booking.status === 'ReturnReported' && (isOwner || isBorrower);
+    const canDisputeLateReturn = booking.status === 'InUse' && isOwner && now > Number(booking.returnDeadline);
+
+    if (!canDisputeReturnReported && !canDisputeLateReturn) {
+        alert('A dispute cannot be opened for this booking in its current status (' + booking.status + ').');
+        showBookingDashboardPage();
+        return;
+    }
+
+    setRoute('dispute', { bookingId: bookingId });
+
+    setPage(
+        navbar() + `
         <div class="booking-dashboard-page">
-
-            <nav class="navbar">
-                <div class="logo">CampusRent</div>
-
-                <div class="nav-buttons">
-                    <button class="login-btn" id="dispute-home-button">
-                        Home
-                    </button>
-
-                    <button class="login-btn" id="dispute-bookings-button">
-                        My Bookings
-                    </button>
-                </div>
-            </nav>
-
             <div class="booking-dashboard-container">
-
-                <h1>Submit Dispute Evidence</h1>
-
+                <h1>Open a Dispute</h1>
                 <p class="booking-dashboard-subtitle">
-                    Upload evidence related to your equipment rental dispute.
+                    Opening a dispute also submits the evidence file. The
+                    contract does not allow adding evidence afterwards.
                 </p>
 
                 <div class="return-report-card">
-
                     <form id="dispute-evidence-form">
-
-                        <label for="dispute-booking-id">
-                            Booking ID
-                        </label>
-
+                        <label for="dispute-booking-id">Booking ID</label>
                         <input
                             type="number"
                             id="dispute-booking-id"
-                            value="${bookingId}"
+                            value="${booking.bookingId}"
                             readonly
                         >
 
-                        <label for="dispute-description">
-                            Description (Optional)
-                        </label>
-
+                        <label for="dispute-description">Description (Optional)</label>
                         <textarea
                             id="dispute-description"
                             placeholder="Explain the dispute..."
                         ></textarea>
 
-                        <label for="dispute-evidence">
-                            Evidence File
-                        </label>
-
+                        <label for="dispute-evidence">Evidence File</label>
                         <input
                             type="file"
                             id="dispute-evidence"
@@ -1434,31 +1722,26 @@ function showDisputeEvidencePage(bookingId) {
                             Upload an image or PDF as supporting evidence.
                         </p>
 
-                        <button type="submit" class="booking-action-btn">
-                            Submit Evidence
+                        <button type="submit" class="booking-action-btn cancel">
+                            Open Dispute
                         </button>
-
                     </form>
-
                 </div>
 
+                <div class="booking-actions">
+                    <button class="login-btn" id="dispute-back-button">Back to Bookings</button>
+                </div>
             </div>
         </div>
-    `;
+        ` + footer()
+    );
 
-    document.querySelector('#dispute-home-button').addEventListener('click', function () {
-        showHomePage();
-    });
-
-    document.querySelector('#dispute-bookings-button').addEventListener('click', function () {
-        showBookingDashboardPage();
-    });
-
+    bindNavbar();
+    bind('dispute-back-button', showBookingDashboardPage);
 
     document.querySelector('#dispute-evidence-form').addEventListener('submit', async function (event) {
         event.preventDefault();
 
-        const bookingId = document.querySelector('#dispute-booking-id').value;
         const description = document.querySelector('#dispute-description').value.trim();
         const evidence = document.querySelector('#dispute-evidence').files[0];
 
@@ -1473,27 +1756,22 @@ function showDisputeEvidencePage(bookingId) {
         }
 
         try {
-            const ipfsEvidenceCID = await uploadFile(evidence);
+            const fileCID = await uploadFile(evidence);
+            let evidenceCID = fileCID;
 
-            const evidenceData = {
-                bookingId: bookingId,
-                ipfsEvidenceCID: ipfsEvidenceCID,
-                description: description
-            };
+            if (description) {
+                evidenceCID = await uploadJSON({
+                    description: description,
+                    file: 'ipfs://' + fileCID
+                });
+            }
 
-            console.log('Dispute evidence data prepared for Member 3:', evidenceData);
+            const result = await chain.openDispute(booking.bookingId, evidenceCID);
 
-            alert(
-                'Dispute evidence uploaded successfully!\n\n' +
-                'Booking ID: ' + bookingId + '\n' +
-                'File CID: ' + ipfsEvidenceCID + '\n\n' +
-                'Ready for smart contract integration.'
-            );
-
+            alert('Dispute opened.\n\n' + transactionMessage(result));
+            showBookingDashboardPage();
         } catch (error) {
-            console.error('Dispute evidence upload error:', error);
-            alert(error.message);
+            alert(chain.friendlyError(error));
         }
     });
-
 }
